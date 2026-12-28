@@ -1,0 +1,31 @@
+# Macht aus jeder Marke v1.x ein Release. Gebaut wird hier nichts: Der Signaturschluessel liegt nie bei GitHub,
+# deshalb kommt die fertige App aus dem Zweig app (update.ps1 -GitHub).
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Release anlegen
+        run: |
+          set -euo pipefail
+          # curl statt "gh api": Das haelt die App fuer Text und bricht ab.
+          raw() {
+            curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github.raw+json' \
+              "$GITHUB_API_URL/repos/$GH_REPO/contents/$1?ref=$2"
+          }
+          raw latest.json app > latest.json
+          raw scart.apk app > scart.apk
+          test "v$(jq -r .name latest.json)" = "$TAG"
+          echo "$(jq -r .sha256 latest.json)  scart.apk" | sha256sum -c -
+          raw "docs/releases/${TAG#v}.md" "$TAG" > notes.md
+          gh release create "$TAG" scart.apk --verify-tag --title "Scart ${TAG#v}" --notes-file notes.md

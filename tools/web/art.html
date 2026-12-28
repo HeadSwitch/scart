@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Beispielbilder</title>
+<style>body{background:#0b0b0c;color:#ddd;font:14px sans-serif;margin:16px}canvas{height:200px;margin:4px;border-radius:6px}button{font:inherit;padding:8px 14px}</style>
+<button id="save">Alle Bilder speichern</button> <span id="state"></span>
+<div id="all"></div>
+<script src="art.js"></script>
+<script>
+const all = document.getElementById('all'), state = document.getElementById('state')
+const only = new URLSearchParams(location.search).get('nur')?.split(',')
+const wait = () => new Promise(r => setTimeout(r))
+async function show() {
+  const t0 = performance.now()
+  for (const id in films) {
+    if (only && !only.includes(films[id][0])) continue
+    all.append(paint(films[id][0], 640, 360), poster(id, 'en', 240, 360)); await wait()
+  }
+  state.textContent = 'fertig ' + Math.round(performance.now() - t0) + ' ms'
+}
+async function put(canvas, name, type, q) {
+  const blob = await new Promise(r => canvas.toBlob(r, type, q))
+  const a = await fetch('/' + name, { method: 'PUT', body: blob })
+  if (!a.ok) throw Error(name + ' ' + a.status)
+}
+// Fuer die App: Hintergrund und Poster je Sprache. Fuer die Seite: die Szenen gross.
+async function saveAll() {
+  let n = 0
+  for (const id in films) {
+    const name = films[id][0]
+    await put(paint(name, 1280, 720), `app/src/test/art/b-${id}.jpg`, 'image/jpeg', .84)
+    // Heisst der Film in beiden Sprachen gleich, reicht ein Poster.
+    const same = films[id][1] === films[id][2]
+    for (const l of same ? ['de'] : ['de', 'en']) await put(poster(id, l), `app/src/test/art/p-${id}${same ? '' : '-' + l}.jpg`, 'image/jpeg', .86)
+    state.textContent = ++n + ' Filme gespeichert'
+  }
+  return n
+}
+document.getElementById('save').onclick = saveAll
+document.fonts.ready.then(show)
+</script>

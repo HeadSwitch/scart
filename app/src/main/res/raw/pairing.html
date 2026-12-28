@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="{{lang}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{title}}</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0b0c;color:#f4f4f5;font:17px/1.5 system-ui,sans-serif;padding:28px 22px;max-width:520px;margin:auto}
+b{letter-spacing:.02em}h1{font-size:28px;line-height:1.2;margin:28px 0 8px}p{color:#a1a1aa;margin:0 0 22px}
+ol{padding:0;margin:0;list-style:none;counter-reset:n}li{counter-increment:n;padding:18px 0;border-top:1px solid #ffffff1a}
+li::before{content:counter(n) ". ";color:#a1a1aa}small{display:block;color:#a1a1aa;font-size:15px;margin-top:4px}
+a,button,label.b{display:block;width:100%;margin-top:12px;padding:15px;border:0;border-radius:26px;background:#ffffff1f;color:#f4f4f5;font:inherit;font-weight:600;text-align:center;text-decoration:none}
+button{background:#f4f4f5;color:#0b0b0c}button:disabled{opacity:.35}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+input[type=text]{width:100%;margin-top:12px;padding:14px;border-radius:12px;border:1px solid #ffffff33;background:#ffffff14;color:inherit;font:inherit;text-transform:uppercase}
+details{margin-top:12px;padding:13px 16px;border-radius:14px;background:#ffffff0f;color:#a1a1aa;font-size:15px}summary{color:#f4f4f5;font-weight:600;font-size:16px}details[open] summary{margin-bottom:8px}
+#m{min-height:52px;margin-top:18px;font-weight:600}
+</style>
+<b>SCART</b>
+<h1>{{vpn_setup}}</h1>
+<p>{{vpn_intro}}</p>
+<ol>
+<li>{{vpn_get}}<small>{{vpn_get_text}}</small>
+<details><summary>Proton VPN</summary>{{proton}}<a href="https://account.protonvpn.com/downloads" target="_blank" rel="noopener noreferrer">{{open_account}}</a></details>
+<details><summary>Mullvad</summary>{{mullvad}}<a href="https://mullvad.net/account/wireguard-config" target="_blank" rel="noopener noreferrer">{{open_account}}</a></details>
+<details><summary>{{other}}</summary>{{other_text}}</details></li>
+<li>{{pick}}<small id="f">{{pick_text}}</small><label class="b">{{pick_button}}<input id="file" type="file"></label></li>
+<li id="c" hidden>{{code}}<input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></li>
+</ol>
+<button id="go" disabled>{{send}}</button>
+<div id="m" role="status" data-sending="{{sending}}" data-big="{{too_big}}" data-unreachable="{{unreachable}}"></div>
+<script>
+// Ohne HTTPS gibt der Browser seine eigene Verschluesselung nicht frei, deshalb HMAC-SHA-256 von Hand.
+const K=[],H=[];
+(()=>{const f=x=>((x-Math.floor(x))*4294967296)|0;for(let n=2,c=0;c<64;n++){let p=true;for(let i=2;i*i<=n;i++)if(n%i===0){p=false;break}
+if(p){if(c<8)H[c]=f(Math.pow(n,1/2));K[c++]=f(Math.pow(n,1/3))}}})();
+function join(...a){const o=new Uint8Array(a.reduce((s,x)=>s+x.length,0));let i=0;for(const x of a){o.set(x,i);i+=x.length}return o}
+function sha(m){
+  const l=m.length,b=new Uint8Array(((l+72)>>6)<<6);b.set(m);b[l]=128;
+  const v=new DataView(b.buffer);v.setUint32(b.length-4,l*8);
+  const h=H.slice(),w=new Int32Array(64),r=(x,n)=>(x>>>n)|(x<<(32-n));
+  for(let o=0;o<b.length;o+=64){
+    for(let i=0;i<16;i++)w[i]=v.getInt32(o+i*4);
+    for(let i=16;i<64;i++){const x=w[i-15],y=w[i-2];w[i]=(w[i-16]+(r(x,7)^r(x,18)^(x>>>3))+w[i-7]+(r(y,17)^r(y,19)^(y>>>10)))|0}
+    let[a,B,c,d,e,f,g,j]=h;
+    for(let i=0;i<64;i++){
+      const t=(j+(r(e,6)^r(e,11)^r(e,25))+((e&f)^(~e&g))+K[i]+w[i])|0,u=((r(a,2)^r(a,13)^r(a,22))+((a&B)^(a&c)^(B&c)))|0;
+      j=g;g=f;f=e;e=(d+t)|0;d=c;c=B;B=a;a=(t+u)|0}
+    [a,B,c,d,e,f,g,j].forEach((x,i)=>h[i]=(h[i]+x)|0)}
+  const out=new Uint8Array(32),q=new DataView(out.buffer);h.forEach((x,i)=>q.setInt32(i*4,x));return out}
+function hmac(k,m){if(k.length>64)k=sha(k);const a=new Uint8Array(64).fill(54),b=new Uint8Array(64).fill(92);k.forEach((x,i)=>{a[i]^=x;b[i]^=x});return sha(join(b,sha(join(a,m))))}
+const utf=s=>new TextEncoder().encode(s);
+function seal(code,data,nonce){
+  const k=hmac(utf(code),utf('scart-pairing-1')),enc=hmac(k,utf('enc')),mac=hmac(k,utf('mac')),c=new Uint8Array(data);
+  for(let i=0;i<c.length;i+=32){const n=i/32,s=hmac(enc,join(nonce,new Uint8Array([n>>>24,n>>>16,n>>>8,n])));for(let j=0;j<32&&i+j<c.length;j++)c[i+j]^=s[j]}
+  const body=join(nonce,c);return join(body,hmac(mac,body))}
+if(typeof document!=='undefined'){
+  const $=i=>document.getElementById(i),say=$('m').dataset,clean=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,'');let data=null,code=clean(location.hash);
+  // Der Code soll nicht im Verlauf des Browsers stehen bleiben.
+  if(code)history.replaceState(null,'','/');else $('c').hidden=false;
+  const ready=()=>{$('go').disabled=!(data&&code.length===12)};
+  $('code').oninput=e=>{code=clean(e.target.value);ready()};
+  $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>60000){$('f').textContent=say.big;data=null}else{data=join(utf('# Scart: '+f.name.replace(/[\r\n]/g,' ').slice(0,80)+'\n'),new Uint8Array(await f.arrayBuffer()));$('f').textContent=f.name}ready()};
+  $('go').onclick=async()=>{$('go').disabled=true;$('m').textContent=say.sending;
+    try{const r=await fetch('/send',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:seal(code,data,crypto.getRandomValues(new Uint8Array(16)))});
+      $('m').textContent=await r.text();if(!r.ok)$('go').disabled=false}
+    catch(x){$('m').textContent=say.unreachable;$('go').disabled=false}}
+}
+</script>
+</html>

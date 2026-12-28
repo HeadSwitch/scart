@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="{{lang}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{title}}</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0b0c;color:#f4f4f5;font:17px/1.5 system-ui,sans-serif;padding:28px 22px;max-width:520px;margin:auto}
+b{letter-spacing:.02em}h1{font-size:28px;line-height:1.2;margin:28px 0 8px}p{color:#a1a1aa;margin:0 0 22px}
+label{display:block;padding:18px 0;border-top:1px solid #ffffff1a}small{display:block;color:#a1a1aa;font-size:15px;margin-top:4px}
+button{display:block;width:100%;margin-top:12px;padding:15px;border:0;border-radius:26px;background:#f4f4f5;color:#0b0b0c;font:inherit;font-weight:600}button:disabled{opacity:.35}
+input{width:100%;margin-top:12px;padding:14px;border-radius:12px;border:1px solid #ffffff33;background:#ffffff14;color:inherit;font:inherit}
+#code{text-transform:uppercase}
+#m{min-height:52px;margin-top:18px;font-weight:600}
+</style>
+<b>SCART</b>
+<h1>{{lists}}</h1>
+<p>{{link_intro}}</p>
+<label>{{link_m3u}}<small>{{link_m3u_text}}</small><input id="a" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://"></label>
+<label>{{link_epg}}<small>{{link_epg_text}}</small><input id="e" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://"></label>
+<label id="c" hidden>{{code}}<input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+<button id="go" disabled>{{send}}</button>
+<div id="m" role="status" data-sending="{{checking}}" data-unreachable="{{unreachable}}"></div>
+<script>
+/*KRYPTO*/
+const $=i=>document.getElementById(i),say=$('m').dataset,clean=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,''),val=i=>$(i).value.trim();let code=clean(location.hash);
+// Der Code soll nicht im Verlauf des Browsers stehen bleiben.
+if(code)history.replaceState(null,'','/');else $('c').hidden=false;
+const ready=()=>{$('go').disabled=!((val('a')||val('e'))&&code.length===12)};
+$('code').oninput=e=>{code=clean(e.target.value);ready()};
+$('a').oninput=$('e').oninput=ready;
+$('go').onclick=async()=>{$('go').disabled=true;$('m').textContent=say.sending;
+  try{const r=await fetch('/send',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:seal(code,utf('m3u='+val('a')+'\nepg='+val('e')),crypto.getRandomValues(new Uint8Array(16)))});
+    $('m').textContent=await r.text();if(!r.ok)$('go').disabled=false}
+  catch(x){$('m').textContent=say.unreachable;$('go').disabled=false}};
+</script>
+</html>

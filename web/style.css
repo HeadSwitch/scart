@@ -1,0 +1,137 @@
+@font-face { font-family: Roboto; font-weight: 400; font-display: swap; src: url(fonts/roboto-regular.woff) format("woff") }
+@font-face { font-family: Roboto; font-weight: 500; font-display: swap; src: url(fonts/roboto-medium.woff) format("woff") }
+@font-face { font-family: Roboto; font-weight: 700; font-display: swap; src: url(fonts/roboto-bold.woff) format("woff") }
+@font-face { font-family: "Droid Sans Mono"; font-display: swap; src: url(fonts/droid-sans-mono.woff) format("woff") }
+
+/* Dieselben Farben wie in der App (Skins.kt). */
+:root {
+  --ink: #0b0b0c; --tile: #1a1a1d; --paper: #f4f4f5; --soft: #d4d4d8; --dim: #a1a1aa; --accent: #f4f4f5;
+  --line: rgb(255 255 255 / .12); --edge: clamp(20px, 3.75vw, 110px);
+  --ease-out: cubic-bezier(.23, 1, .32, 1); --ease-in-out: cubic-bezier(.77, 0, .175, 1)
+}
+html[data-skin=Spring] { --ink: #090d0a; --tile: #161d18; --paper: #f2f6f1; --soft: #d0d9d0; --dim: #9aa79b; --accent: #c3e2b4 }
+html[data-skin=Summer] { --ink: #0e0c08; --tile: #1f1b14; --paper: #f8f5ee; --soft: #ddd7ca; --dim: #ada491; --accent: #f3db9b }
+html[data-skin=Autumn] { --ink: #0e0a08; --tile: #201814; --paper: #f7f2ef; --soft: #dbd1cb; --dim: #ae9f96; --accent: #e8af89 }
+html[data-skin=Winter] { --ink: #080b0f; --tile: #151b23; --paper: #f1f5f9; --soft: #ccd6e1; --dim: #96a4b4; --accent: #badcf4 }
+
+* { box-sizing: border-box; margin: 0 }
+/* Auf grossen Bildschirmen waechst alles mit, statt in der Mitte zu stehen. */
+html { font-size: clamp(1rem, .5625rem + .547vw, 1.6rem); background: var(--ink); scroll-behavior: smooth; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent }
+body { color: var(--soft); font: 400 1.0625rem/1.55 Roboto, system-ui, sans-serif; overflow-x: clip }
+h1, h2, h3, dt { color: var(--paper); font-weight: 500; text-wrap: balance }
+h1, h2 { line-height: 1.08; letter-spacing: -.026em }
+h1 { font-size: clamp(2.25rem, 3.5vw, 3.6rem) }
+h2 { font-size: clamp(1.8rem, 3vw, 3.1rem) }
+h3, dt { font-size: 1.125rem; line-height: 1.35; letter-spacing: -.006em }
+p, dd { text-wrap: pretty }
+dd { margin: 0 }
+a { color: inherit }
+img, svg { display: block }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px }
+.small { color: var(--dim); font-size: .9375rem }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.skip { position: fixed; left: -999px; z-index: 9; background: var(--accent); color: var(--ink); padding: 10px 18px; border-radius: 0 0 12px }
+.skip:focus { left: 0; top: 0 }
+
+.pill, .seasons button, .remote button { transition: transform 160ms var(--ease-out), background-color 160ms ease, color 160ms ease, box-shadow 160ms ease }
+.pill { display: inline-block; border: 0; border-radius: 99px; padding: .8em 1.5em; background: var(--accent); color: var(--ink); font: 500 1.0625rem/1.3 Roboto, system-ui, sans-serif; text-decoration: none; cursor: pointer; user-select: none }
+.pill:focus-visible { border-radius: 99px }
+.pill:active, .seasons button:active { transform: scale(.97) }
+.quiet.pill { background: none; color: var(--paper); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28) }
+
+.bar { position: absolute; inset: 0 0 auto; z-index: 3; display: flex; justify-content: space-between; align-items: center; padding: 20px var(--edge) }
+.bar > a { padding: 10px 0 }
+.mark { height: 18px; width: auto; color: var(--paper) }
+.bar nav { display: flex; align-items: center; gap: 1.6rem; font-weight: 500; font-size: 1rem }
+.bar nav a:first-child { text-decoration: none; padding: 10px 0 }
+.small-pill { font-size: .9375rem; padding: .6em 1.2em }
+
+/* Ein Fernseher fuer die ganze Geschichte: Er bleibt stehen, der Text laeuft vorbei. */
+main { overflow-x: clip }
+.stage { position: relative; display: grid; grid-template-columns: minmax(300px, 27rem) minmax(0, 1fr); gap: clamp(36px, 4.6vw, 96px); padding: 0 var(--edge) }
+.room { grid-area: 1 / 2; position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; align-content: center; justify-items: end; padding-top: 34px }
+.story { grid-area: 1 / 1; position: relative; z-index: 1 }
+.set { position: relative; width: min(100%, (100svh - 180px) * 16 / 9) }
+.chapter { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 84px 0 }
+.chapter p { margin-top: 1.25rem; font-size: 1.125rem; max-width: 27rem }
+.chapter .small { font-size: .9375rem }
+.chapter .do { margin-top: 1.9rem }
+
+.under { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 20px; color: var(--dim); font-size: .9375rem; position: relative }
+.remote { display: flex; border-radius: 99px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .2); padding: 4px; flex: none; order: 1 }
+.remote button { width: 44px; height: 40px; border: 0; border-radius: 99px; background: none; color: var(--soft); display: grid; place-items: center; font: 500 .9rem/1 Roboto, system-ui, sans-serif; cursor: pointer; touch-action: manipulation; user-select: none }
+.remote button:focus-visible { border-radius: 99px; outline-offset: -2px }
+.remote button:active, .remote button.down { transform: scale(.9); background: var(--accent); color: var(--ink); transition-duration: 60ms }
+.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+.i.solid { fill: currentColor; stroke: none }
+.coarse { display: none }
+
+.seasons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 1.9rem }
+.seasons button { display: flex; align-items: center; gap: .6em; border: 0; border-radius: 99px; padding: .65em 1.1em; background: none; color: var(--soft); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .2); font: 500 1rem/1.3 Roboto, system-ui, sans-serif; cursor: pointer }
+.seasons button:focus-visible { border-radius: 99px }
+.seasons [aria-pressed=true] { background: var(--accent); color: var(--ink); box-shadow: none }
+.seasons i { width: .65em; height: .65em; border-radius: 50%; background: #f4f4f5 }
+.seasons [aria-pressed=true] i { background: var(--ink) !important }
+.seasons [data-skin=Spring] i { background: #c3e2b4 } .seasons [data-skin=Summer] i { background: #f3db9b } .seasons [data-skin=Autumn] i { background: #e8af89 } .seasons [data-skin=Winter] i { background: #badcf4 }
+
+main > section { padding: clamp(88px, 11vw, 176px) var(--edge) 0 }
+.sources { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(48px, 5vw, 84px) clamp(36px, 6vw, 120px); align-items: center }
+.words-top p { margin-top: 1.25rem; font-size: 1.125rem; max-width: 30rem }
+.plug { width: 100%; height: auto; fill: none; stroke: var(--dim); stroke-width: 1.5; stroke-linejoin: round }
+.plug path:first-child { stroke: var(--paper); stroke-width: 2 }
+.four { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px }
+.four > div { border-top: 1px solid var(--line); padding-top: 16px }
+.four dd { margin-top: 4px }
+.more { display: grid; grid-template-columns: 1fr 2fr; gap: 28px clamp(36px, 5vw, 96px) }
+.lines > div { display: grid; grid-template-columns: 1fr 2fr; gap: 4px 28px; border-top: 1px solid var(--line); padding: 16px 0 }
+.lines dt { line-height: 1.55; font-size: 1.0625rem }
+
+ol { list-style: none; padding: 0; counter-reset: s; margin: clamp(36px, 4vw, 60px) 0 26px }
+li { counter-increment: s; display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) minmax(0, 2.2fr); gap: 4px 20px; align-items: baseline; border-top: 1px solid var(--line); padding: 24px 0 }
+li:last-child { border-bottom: 1px solid var(--line) }
+li::before { content: counter(s); color: var(--dim); font: 400 1.0625rem/1.4 "Droid Sans Mono", monospace }
+.address { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 26px }
+code { font: 400 clamp(1.0625rem, 1.75vw, 1.6rem)/1.4 "Droid Sans Mono", monospace; color: var(--paper) }
+#copy { min-width: 11.5em; text-align: center; transition: transform 160ms var(--ease-out), background-color 160ms ease, color 90ms ease }
+#copy.swap { color: transparent }
+
+footer { margin-top: clamp(88px, 11vw, 176px); padding: 0 var(--edge) 56px; display: grid; gap: 18px }
+footer p { max-width: 46rem }
+.links { display: flex; flex-wrap: wrap; gap: 6px 26px; max-width: none }
+.links a { text-underline-offset: 4px; text-decoration-color: var(--dim); padding: 4px 0 }
+
+@media (hover: hover) and (pointer: fine) {
+  .pill:hover { background: var(--paper) }
+  .quiet.pill:hover { background: none; box-shadow: inset 0 0 0 1px var(--paper) }
+  .seasons button:not([aria-pressed=true]):hover { color: var(--paper); box-shadow: inset 0 0 0 1px var(--dim) }
+  .remote button:not(.down):not(:active):hover { background: var(--tile); color: var(--paper) }
+  .bar nav a:first-child:hover { color: var(--paper) }
+  .links a:hover { text-decoration-color: currentColor }
+}
+@media (hover: none) { .fine { display: none } .coarse { display: inline } }
+
+@media (max-width: 899px) {
+  /* Am Handy steht der Fernseher oben und der Text laeuft darunter durch. */
+  .bar { position: relative; padding: 12px var(--edge) }
+  .stage { display: block }
+  .room { height: auto; padding: 6px 0 14px; z-index: 2; background: var(--ink); margin: 0 calc(var(--edge) * -1); padding-inline: 10px }
+  .room::after { content: ""; position: absolute; inset: 100% 0 auto; height: 28px; background: linear-gradient(var(--ink), transparent); pointer-events: none }
+  .set { width: min(100%, 62svh) }
+  .under { margin-top: 12px; padding: 0 calc(var(--edge) - 10px); font-size: .875rem }
+  .remote button { width: 42px; height: 42px }
+  .chapter { min-height: 66svh; padding: 34px 0; scroll-margin-top: calc(56vw + 70px) }
+  .chapter:first-child { min-height: 58svh; justify-content: flex-start }
+  .chapter p { margin-top: 1rem }
+  .sources, .more { grid-template-columns: 1fr }
+  .four { grid-template-columns: 1fr 1fr }
+  .lines > div { grid-template-columns: 1fr }
+  li { grid-template-columns: 2rem 1fr }
+  li p { grid-column: 2 }
+}
+@media (max-width: 520px) { .four { grid-template-columns: 1fr } .under p { max-width: 8rem; line-height: 1.35 } .remote button { width: 38px } }
+@media (max-width: 360px) { .under { justify-content: center } .under p { display: none } }
+@media (max-height: 640px) and (min-width: 900px) { .room { padding-top: 48px } .set { width: min(100%, (100svh - 150px) * 16 / 9) } .under { margin-top: 17px } .chapter { padding: 60px 0 } .bar { padding-block: 10px } }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto }
+  .pill:active, .seasons button:active, .remote button:active, .remote button.down { transform: none }
+}

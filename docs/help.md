@@ -1,0 +1,84 @@
+# Help
+
+## First start
+
+Enter the server address, username and password of your Xtream provider. A free key from
+[themoviedb.org](https://www.themoviedb.org) is optional and adds title logos, backdrops, cast and the top 10.
+
+No Xtream login? Choose **With M3U link** instead.
+
+## M3U and EPG
+
+Both are optional and live under **Settings > M3U and EPG**. The easiest way is **Enter on your phone**: scan the QR code and paste the links.
+
+- **M3U:** channels appear under Live TV, movies and series next to your others. Groups become categories.
+- **EPG:** a program guide in XMLTV format, also as .gz. Scart matches it by channel ID or name and uses it where your source has no
+  program info.
+
+Both refresh every twelve hours, or when you choose **Refresh now** in the settings.
+
+## TV guide
+
+In **Live TV**, press Up from the first row and choose **TV guide**. Use Up and Down to browse channels and Left and Right to move through the schedule. Press OK to watch the selected channel live, even when looking at a later show.
+
+Move above the first channel or press Left at the current time to select the category. Use Left and Right to switch categories. Press OK there to return to the current time. Rewind also takes you back to now. Back returns to the previous screen.
+
+The guide shows up to 36 hours, depending on your source. An XMLTV guide can fill gaps. Channels without listings still play.
+
+## Remote
+
+| Button | What it does |
+|---|---|
+| Hold select | Add or remove a favorite |
+| Left / right while watching | Skip 10 seconds, hold to go faster |
+| Up / down on live TV | Change channel |
+
+## Search by voice
+
+- **Speak:** opens the keyboard of your device. Hold the microphone button on the remote and say the title. Not every Fire TV supports
+  this. If Alexa answers instead, use your phone.
+- **Phone:** scan the QR code, tap the field, then the microphone on your phone's keyboard. You can keep searching from there as long as
+  Search is open on the TV.
+
+Scart never listens itself. Your device or your phone turns speech into text, Scart only gets the words.
+
+## Profiles
+
+Go to **Settings > Profiles** to add one. Each profile has its own favorites and history. With more than one, Scart asks who is
+watching when it starts, and you can switch from the menu.
+
+**Kids profiles** start out empty. Choose the categories you want to allow. Everything else stays hidden, including anything your
+source adds later. Scart goes by category, it does not check age ratings of single titles.
+
+A **PIN** is optional. On a normal profile you need it to open the profile. On a kids profile you need it to leave. Forgot it? Choose
+**Forgot PIN** and enter the password of your source.
+
+## Look
+
+**Settings > Look** offers Standard and one look per season. **Automatic** follows the calendar. Move over a look to try it, press OK to
+keep it. The motif can be set to stand still.
+
+## Language
+
+Scart follows your device: German on German devices, English everywhere else. Change it under **Settings > Language**.
+
+## VPN
+
+Works with any provider that offers WireGuard files.
+
+1. Open **VPN > Set up VPN**. A QR code appears.
+2. Scan it with your phone, pick the WireGuard file from your provider and send it.
+3. Delete the file from your phone. Anyone who has it can use your VPN access.
+
+The VPN only covers Scart, not the rest of your Fire TV. If you already use a VPN app on the device, Scart can use that instead.
+
+With the **kill switch** on, Scart only connects through the VPN and stops if it drops. It can't tell who runs the active VPN,
+and your VPN provider can still see your connections.
+
+**Check connection** asks Proton which address others can see. Scart only does this when you press it. Until then, a VPN app on your device
+shows up as a question mark on the globe.
+
+## Your own files
+
+Turn it on under **Settings > My media** and connect WebDAV or TorBox. Scart recognizes files by name, for example
+`Dune (2021).mkv` or `Dark S01E03.mkv`.

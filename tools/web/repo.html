@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Bilder fuer die Repo-Seite</title>
+<style>body { background: #0d1117; color: #ddd; font: 16px Roboto, sans-serif } canvas { display: block; width: 830px; margin: 20px 0 } canvas + canvas { width: 407px }</style>
+<p id="state">Setzt echte Aufnahmen der App (app/build/shots, entstehen mit dem Test SiteShots) fuer die README zusammen.</p><button onclick="save()">Speichern</button>
+<div id="all"></div>
+<script>
+const INK = '#0b0b0c', MARK = [new Path2D('M76,66h-18a12,12 0,0 0,0 24h6a12,12 0,0 1,0 24h-18M126,66h-10a24,24 0,0 0,0 48h10M196,118.5v-52.5h16a13,13 0,0 1,0 26h-16M238,66h36M256,66v52.5'),
+  new Path2D('M137,118.5L155.5,61.5h9L183,118.5h-9.6l-4.2,-13h-18.4l-4.2,13zM153.7,96.5h12.6L160,77.2zM206,94h10.5L233,118.5h-10.5z')]
+const load = async n => { const i = new Image(); i.src = `/app/build/shots/${n}.png`; await i.decode(); return i }
+const sheet = (w, h, r) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.beginPath(); g.roundRect(0, 0, w, h, r); g.clip(); return [c, g] }
+
+// Der Fernseher im dunklen Raum, sein Licht faellt auf die Wand. Wie auf der Webseite.
+async function hero() {
+  const [c, g] = sheet(1800, 1110, 36), img = await load('repo-home'), art = new Image(), W = 1380, H = W * 9 / 16, x = (1800 - W) / 2, y = 216
+  art.src = '/app/src/test/art/b-1.jpg'; await art.decode()
+  g.fillStyle = INK; g.fillRect(0, 0, 1800, 1110)
+  const tiny = document.createElement('canvas'); tiny.width = 32; tiny.height = 18; tiny.getContext('2d').drawImage(art, 0, 0, 32, 18)
+  const soft = document.createElement('canvas'), s = soft.getContext('2d'); soft.width = 48; soft.height = 27; s.globalAlpha = .035
+  for (let i = 0; i < 110; i++) { const r = 7.5 * Math.sqrt(i / 110), a = i * 2.4; s.drawImage(tiny, 8 + Math.cos(a) * r, 4.5 + Math.sin(a) * r * .6) }
+  g.globalAlpha = .9; g.drawImage(soft, x - W * .25, y - H * .25, W * 1.5, H * 1.5); g.globalAlpha = 1
+  g.fillStyle = '#000'; g.strokeStyle = 'rgb(255 255 255 / .22)'; g.lineWidth = 2
+  g.beginPath(); g.roundRect(x - 13, y - 13, W + 26, H + 26, 26); g.fill(); g.stroke()
+  g.save(); g.beginPath(); g.roundRect(x, y, W, H, 14); g.clip(); g.drawImage(img, x, y, W, H); g.restore()
+  const k = 1.18; g.translate(900 - 157.75 * k, 76 - 61.5 * k); g.scale(k, k)
+  g.strokeStyle = g.fillStyle = '#f4f4f5'; g.lineWidth = 9; g.stroke(MARK[0]); g.fill(MARK[1], 'evenodd')
+  return c
+}
+async function shot(name) {
+  const [c, g] = sheet(1000, 562, 20)
+  g.drawImage(await load(name), 0, 0, 1000, 562.5)
+  g.strokeStyle = 'rgb(255 255 255 / .2)'; g.lineWidth = 3; g.beginPath(); g.roundRect(0, 0, 1000, 562, 20); g.stroke()
+  return c
+}
+const pictures = { hero, show: () => shot('repo-show'), guide: () => shot('repo-guide'), vpn: () => shot('repo-vpn'), autumn: () => shot('repo-autumn') }
+const done = {}
+const ready = (async () => { for (const n in pictures) { done[n] = await pictures[n](); all.append(done[n]) } })()
+async function save() {
+  await ready
+  let sum = 0
+  for (const n in done) {
+    const blob = await new Promise(r => done[n].toBlob(r, 'image/webp', .88)), a = await fetch(`/docs/${n}.webp`, { method: 'PUT', body: blob })
+    if (!a.ok) throw Error(n + ' ' + a.status)
+    sum += blob.size
+  }
+  return state.textContent = 'fertig, ' + Math.round(sum / 1024) + ' KB'
+}
+</script>

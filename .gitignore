@@ -1,0 +1,16 @@
+.tools/
+.gradle/
+.kotlin/
+build/
+local.properties
+
+# Schluessel und VPN-Dateien gehoeren nie ins Repo.
+*.keystore
+*.jks
+*.p12
+*.pem
+*.conf
+.env
+
+# Eigene Notizen, nur auf diesem PC.
+PLAN.md

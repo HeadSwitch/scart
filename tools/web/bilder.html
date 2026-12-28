@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Bilder fuer die Seite</title>
+<p id="state">Rechnet die gemalten Szenen und Poster (app/src/test/art, aus art.html) in die Groessen der Webseite um.</p><button onclick="all()">Alle Bilder umrechnen</button>
+<script>
+async function put(from, name, w, h, q) {
+  const img = new Image(); img.src = `/app/src/test/art/${from}.jpg`; await img.decode()
+  const c = document.createElement('canvas'); c.width = w; c.height = h
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, w, h)
+  const blob = await new Promise(r => c.toBlob(r, 'image/webp', q))
+  const a = await fetch(`/web/img/${name}.webp`, { method: 'PUT', body: blob })
+  if (!a.ok) throw Error(name + ' ' + a.status)
+  return blob.size
+}
+async function all() {
+  let sum = 0
+  for (const n of [1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 20, 21]) sum += await put('b-' + n, 'b-' + n, 1280, 720, .8)
+  // Klein nur, was in einer Reihe liegt.
+  for (const n of [1, 2, 4, 6, 8, 9, 12, 20, 21]) sum += await put('b-' + n, `b-${n}-s`, 480, 270, .8)
+  for (const n of ['3-de', '3-en', '4-de', '4-en', '5-de', '5-en', '6', '10', '12']) sum += await put('p-' + n, 'p-' + n, 240, 360, .82)
+  return document.getElementById('state').textContent = 'fertig, ' + Math.round(sum / 1024) + ' KB'
+}
+</script>
