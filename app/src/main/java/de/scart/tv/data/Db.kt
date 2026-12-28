@@ -321,6 +321,9 @@ interface LibraryDao {
     @Query("SELECT titleKey FROM Choice WHERE titleKey IN (:keys) AND profile = $ME ORDER BY at DESC LIMIT 1")
     suspend fun choice(keys: List<String>): String?
 
+    @Query("SELECT titleKey FROM Choice WHERE titleKey IN (:keys) AND profile = $ME ORDER BY at DESC LIMIT 1")
+    fun choiceOf(keys: List<String>): Flow<String?>
+
     @Query("SELECT * FROM Title t WHERE kind = :kind AND categoryId = :category AND $BEST_HERE AND $VISIBLE ORDER BY added DESC, key LIMIT :limit OFFSET :offset")
     suspend fun inCategory(kind: Int, category: String, limit: Int, offset: Int): List<Title>
 

@@ -91,7 +91,8 @@ li { counter-increment: s; display: grid; grid-template-columns: 2.5rem minmax(0
 li:last-child { border-bottom: 1px solid var(--line) }
 li::before { content: counter(s); color: var(--dim); font: 400 1.0625rem/1.4 "Droid Sans Mono", monospace }
 .address { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 26px }
-code { font: 400 clamp(1.0625rem, 1.75vw, 1.6rem)/1.4 "Droid Sans Mono", monospace; color: var(--paper) }
+.code { font: 400 clamp(2.75rem, 6vw, 5rem)/1 "Droid Sans Mono", monospace; color: var(--paper); margin-bottom: 20px }
+code { font: 400 1em/1.4 "Droid Sans Mono", monospace; color: var(--paper) }
 #copy { min-width: 11.5em; text-align: center; transition: transform 160ms var(--ease-out), background-color 160ms ease, color 90ms ease }
 #copy.swap { color: transparent }
 
@@ -126,7 +127,8 @@ footer p { max-width: 46rem }
   .four { grid-template-columns: 1fr 1fr }
   .lines > div { grid-template-columns: 1fr }
   li { grid-template-columns: 2rem 1fr }
-  li p { grid-column: 2 }
+  li > :last-child { grid-column: 2 }
+  .code { margin-top: 10px }
 }
 @media (max-width: 520px) { .four { grid-template-columns: 1fr } .under p { max-width: 8rem; line-height: 1.35 } .remote button { width: 38px } }
 @media (max-width: 360px) { .under { justify-content: center } .under p { display: none } }

@@ -307,6 +307,20 @@ class CopiesScreenTest : UiBase() {
         until("macht mit derselben Folge weiter") { focused == "Fortsetzen  S1 F3" }
     }
 
+    /** Der Player speichert die Wahl im Hintergrund, die Seite dahinter ist dann schon offen. */
+    @Test fun spaetGespeicherteWahlKommtAufDerSeiteAn() {
+        runBlocking { fake.withCopies().connected() }
+        app.open(Screen.Detail("s1"))
+        show()
+        until("Serie") { shown("Kopie: Deutsch") && focused.startsWith("Abspielen") }
+        runBlocking {
+            val other = fake.library.copies("s1").first { it.label == "4K, Deutsch" }
+            fake.library.choose(other.title)
+        }
+        until("neue Fassung") { shown("Kopie: 4K, Deutsch") }
+        until("Folgen der neuen Fassung") { focused.startsWith("Abspielen") }
+    }
+
     @Test fun kaputteKopieBietetDieNaechsteAn() {
         runBlocking { fake.withCopies().connected() }
         app.open(Screen.Detail("m21"))

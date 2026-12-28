@@ -113,8 +113,6 @@
     <!-- Anmeldung -->
     <string name="setup_missing">Bitte Serveradresse, Benutzername und Passwort angeben.</string>
     <string name="setup_try_http">%1$s Falls dein Anbieter kein HTTPS hat, schreibe http:// davor.</string>
-    <string name="setup_title">Quelle verbinden</string>
-    <string name="setup_text">Die Angaben stehen in der E-Mail deines Anbieters. Leichter tippt es sich mit der Fire-TV-App auf dem Handy.</string>
     <string name="example_host">beispiel.de:8080</string>
     <string name="setup_no_https">Ohne HTTPS gehen Benutzername und Passwort unverschlüsselt durchs Netz. Nimm https://, wenn dein Anbieter es unterstützt.</string>
 
@@ -201,7 +199,7 @@
     <string name="disconnect">Trennen</string>
     <string name="vpn_setup">VPN einrichten</string>
     <string name="vpn_without">Ohne VPN weitermachen</string>
-    <string name="back_to_setup">Zurück zur Anmeldung</string>
+    <string name="back_to_setup">Weiter einrichten</string>
     <string name="any_provider">Jeder Anbieter mit WireGuard</string>
     <string name="choose">wählen</string>
     <string name="check_connection">Verbindung prüfen</string>
@@ -340,7 +338,6 @@
     <string name="list_refused">Der Server verweigert den Zugriff (%1$d).</string>
     <string name="list_error">Der Link meldet einen Fehler (%1$d).</string>
     <string name="list_down">Der Link ist nicht erreichbar.</string>
-    <string name="setup_m3u">Mit M3U-Link</string>
     <string name="phone_link_intro">Die Links gehen verschlüsselt direkt an deinen Fernseher, nicht ins Internet.</string>
     <string name="phone_link_m3u">Link zur M3U-Liste</string>
     <string name="phone_link_m3u_text">Leer lassen, wenn sich nichts ändern soll.</string>
@@ -441,4 +438,55 @@
     <string name="guide_group_help">Links / rechts für Kategorien  ·  Runter zu Sendern  ·  OK für jetzt</string>
     <string name="guide_empty">Keine Programmdaten</string>
     <string name="guide_live_now">Jetzt</string>
+
+    <string name="welcome_hello">Hallo.</string>
+    <string name="welcome_text">Schön, dass du da bist. Ein paar kurze Schritte, dann ist Scart bereit. Das meiste kannst du überspringen und später ändern.</string>
+    <string name="welcome_start">Los geht\'s</string>
+    <string name="welcome_part">Schritt %1$d von %2$d</string>
+    <string name="welcome_later">Geht später auch in den Einstellungen</string>
+    <string name="welcome_press_ok">Zum Tippen OK drücken</string>
+    <string name="welcome_skip">Überspringen</string>
+    <string name="welcome_next">Weiter</string>
+    <string name="welcome_vpn">Möchtest du ein VPN nutzen?</string>
+    <string name="welcome_vpn_text">Mit einem VPN sieht dein Internetanbieter nicht, was du schaust. Du bringst deins mit, es geht mit jedem Anbieter, der WireGuard-Dateien hat.</string>
+    <string name="welcome_vpn_yes_text">Datei vom Anbieter mit dem Handy schicken</string>
+    <string name="welcome_vpn_no">Ohne VPN weiter</string>
+    <string name="welcome_vpn_runs">Dein VPN läuft schon</string>
+    <string name="welcome_vpn_runs_text">Scart nutzt es von Anfang an. Mit dem Kill-Switch hält Scart an, falls das VPN einmal ausfällt.</string>
+    <string name="welcome_vpn_on_text">Alles geht über das VPN</string>
+    <string name="welcome_vpn_change">VPN-Einstellungen</string>
+    <string name="welcome_vpn_change_text">Kill-Switch und Server</string>
+    <string name="welcome_source">Was möchtest du schauen?</string>
+    <string name="welcome_source_text">Scart kommt leer. Verbinde, was du schon nutzt.</string>
+    <string name="welcome_source_note">Deine Daten bleiben auf diesem Gerät und gehen nur an deinen Anbieter.</string>
+    <string name="welcome_login">Login vom Anbieter</string>
+    <string name="welcome_login_text">Serveradresse, Benutzername, Passwort (Xtream)</string>
+    <string name="welcome_login_help">Alle drei Angaben stehen in der E-Mail deines Anbieters. Wähle eine Zeile und drück OK zum Tippen.</string>
+    <string name="welcome_server_hint">Oft mit einer Zahl am Ende</string>
+    <string name="welcome_m3u">M3U-Link</string>
+    <string name="welcome_m3u_text">Eine Liste als Internetadresse, auch mit EPG</string>
+    <string name="welcome_only_own">Nur eigene Dateien</string>
+    <string name="welcome_only_own_text">Von TorBox oder deinem Speicher mit WebDAV</string>
+    <string name="welcome_phone">Am Handy eintippen</string>
+    <string name="welcome_phone_text">Am einfachsten: QR-Code scannen, ausfüllen, senden</string>
+    <string name="welcome_phone_intro">Deine Angaben gehen verschlüsselt direkt an deinen Fernseher und sonst nirgendwohin.</string>
+    <string name="welcome_phone_fill">Felder ausfüllen</string>
+    <string name="welcome_phone_fill_text">Sie heißen genauso wie am Fernseher.</string>
+    <string name="welcome_phone_send">Senden</string>
+    <string name="welcome_phone_send_text">Scart prüft alles und macht von selbst weiter.</string>
+    <string name="welcome_pictures">Schönere Bilder?</string>
+    <string name="welcome_pictures_text">Mit einem kostenlosen Schlüssel von TMDB zeigt Scart große Bilder, die Besetzung und die Top 10 des Tages.</string>
+    <string name="welcome_pictures_note">IMDb gibt Apps keinen kostenlosen Zugang, TMDB schon. TMDB sieht dann, welche Titel du ansiehst, und deine IP-Adresse.</string>
+    <string name="welcome_key_phone_text">Mit dem Link zu deinem kostenlosen Schlüssel</string>
+    <string name="welcome_key_intro">Melde dich bei TMDB an, kopiere den Schlüssel und füge ihn hier ein.</string>
+    <string name="welcome_key_hint">Unter Einstellungen > API</string>
+    <string name="welcome_key_open">TMDB öffnen</string>
+    <string name="welcome_own">Auch eigene Dateien?</string>
+    <string name="welcome_own_no">Nein, danke</string>
+    <string name="welcome_torbox_text">Mit E-Mail und Passwort von TorBox</string>
+    <string name="welcome_webdav_text">NAS, Nextcloud und anderer Speicher</string>
+    <string name="welcome_done">Alles bereit.</string>
+    <string name="welcome_done_text">Deine Bibliothek ist da. Viel Spaß beim Schauen.</string>
+    <string name="welcome_loading">Deine Bibliothek lädt noch. Du kannst trotzdem schon loslegen, der Rest erscheint von selbst.</string>
+    <string name="welcome_go">Jetzt schauen</string>
 </resources>

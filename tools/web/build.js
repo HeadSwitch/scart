@@ -6,6 +6,8 @@ const REPO = 'https://github.com/HeadSwitch/scart'
 // Wo die Seite steht. Aendert sich die Adresse, genuegt diese Zeile und ein neuer Lauf.
 const SITE = 'https://headswitch.github.io/scart/'
 const APK = 'github.com/HeadSwitch/scart/raw/app/scart.apk'
+// Kurzcode fuer die App Downloader (aftv.news). Er zeigt auf APK, die Adresse darf sich deshalb nie aendern.
+const CODE = '9527707'
 
 const texts = {
   en: {
@@ -30,8 +32,8 @@ const texts = {
     more: 'Also in there',
     moreList: [['Search', 'Finds movies, shows and channels at once. You can also say the title into your phone'], ['Daily top 10', 'Only what you can actually watch. Needs a free TMDB key'], ['Versions', 'Several copies of a movie? You choose which one plays'], ['Smooth picture', 'Your TV switches to the frame rate of the movie'], ['Privacy', 'No statistics, no crash reports, no device ID'], ['Updates', 'Scart tells you when there is a new version']],
     install: 'On your TV in three steps',
-    steps: [['Get Downloader', 'It is a free app in the Amazon Appstore on your Fire TV.'], ['Enter this address', null], ['Allow and open', 'Fire TV asks once whether Downloader may install apps. Say yes, then open Scart.']],
-    copy: 'Copy address', copied: 'Copied', failed: 'Select the address and copy it',
+    steps: [['Get Downloader', 'It is a free app in the Amazon Appstore on your Fire TV.'], ['Enter this code', null], ['Allow and open', 'Fire TV asks once whether Downloader may install apps. Say yes, then open Scart.']],
+    long: 'Or the full address:', copy: 'Copy address', copied: 'Copied', failed: 'Select the address and copy it',
     works: 'Runs on Fire TV devices with Fire OS 6 or newer. It does not run on the newest sticks with Vega OS.',
     legal: 'Scart is only a player. It comes without any movies, shows or channels.',
     tmdb: 'This product uses the TMDB API but is not endorsed or certified by TMDB. Scart is not affiliated with Amazon. Fire TV is a trademark of Amazon.com, Inc. or its affiliates.',
@@ -92,8 +94,8 @@ const texts = {
     more: 'Auch mit drin',
     moreList: [['Suche', 'Findet Filme, Serien und Sender auf einmal. Den Titel kannst du auch ins Handy sprechen'], ['Top 10 des Tages', 'Nur, was du auch schauen kannst. Braucht einen kostenlosen TMDB-Schlüssel'], ['Fassungen', 'Ein Film ist mehrfach da? Du wählst, welche läuft'], ['Ruhiges Bild', 'Dein Fernseher stellt sich auf die Bildrate des Films ein'], ['Datenschutz', 'Keine Statistik, keine Absturzberichte, keine Gerätekennung'], ['Updates', 'Scart sagt dir, wenn es eine neue Version gibt']],
     install: 'In drei Schritten auf deinem Fernseher',
-    steps: [['Downloader holen', 'Die App gibt es kostenlos im Amazon Appstore auf deinem Fire TV.'], ['Diese Adresse eingeben', null], ['Erlauben und öffnen', 'Fire TV fragt einmal, ob Downloader Apps installieren darf. Sag ja und öffne dann Scart.']],
-    copy: 'Adresse kopieren', copied: 'Kopiert', failed: 'Bitte markieren und kopieren',
+    steps: [['Downloader holen', 'Die App gibt es kostenlos im Amazon Appstore auf deinem Fire TV.'], ['Diesen Code eingeben', null], ['Erlauben und öffnen', 'Fire TV fragt einmal, ob Downloader Apps installieren darf. Sag ja und öffne dann Scart.']],
+    long: 'Oder die ganze Adresse:', copy: 'Adresse kopieren', copied: 'Kopiert', failed: 'Bitte markieren und kopieren',
     works: 'Läuft auf Fire-TV-Geräten mit Fire OS 6 oder neuer. Auf den neuesten Sticks mit Vega OS läuft es nicht.',
     legal: 'Scart ist nur ein Player. Filme, Serien oder Sender bringt es nicht mit.',
     tmdb: 'Dieses Produkt nutzt die API von TMDB, wird von TMDB aber weder unterstützt noch zertifiziert. Scart gehört nicht zu Amazon. Fire TV ist eine Marke von Amazon.com, Inc. oder verbundenen Unternehmen.',
@@ -283,7 +285,7 @@ ${['skins', 'land', 'globe', 'tv', 'site'].map(s => `<script src="${up}${s}.js" 
 <section class="install" id="install">
   <h2>${t.install}</h2>
   <ol>
-    ${t.steps.map(([a, b]) => `<li><h3>${a}</h3>${b ? `<p>${b}</p>` : `<p class="address"><code>${APK.replace(/\//g, '/<wbr>')}</code><button type="button" class="pill" id="copy" data-text="${APK}" data-label="${t.copy}" data-done="${t.copied}" data-failed="${t.failed}">${t.copy}</button></p>`}</li>`).join('\n    ')}
+    ${t.steps.map(([a, b]) => `<li><h3>${a}</h3>${b ? `<p>${b}</p>` : `<div><p class="code">${CODE}</p><p class="address"><span>${t.long} <code>${APK.replace(/\//g, '/<wbr>')}</code></span><button type="button" class="pill" id="copy" data-text="${APK}" data-label="${t.copy}" data-done="${t.copied}" data-failed="${t.failed}">${t.copy}</button></p></div>`}</li>`).join('\n    ')}
   </ol>
   <p class="small">${t.works}</p>
 </section>

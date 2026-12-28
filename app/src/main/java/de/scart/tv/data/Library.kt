@@ -7,6 +7,7 @@ import de.scart.tv.R
 import de.scart.tv.msg
 import de.scart.tv.net.HomeServer
 import de.scart.tv.net.Pairing
+import de.scart.tv.net.VpnException
 import de.scart.tv.tr
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -484,6 +485,16 @@ class Library(
         val tries = heard.flatMap(Names::spoken).distinct()
         for (t in tries) search(t).let { if (it.isNotEmpty()) return t to it }
         return tries.firstOrNull().orEmpty() to emptyList()
+    }
+
+    /** Nimmt Eingetipptes vom Handy an, bis es jemand schliesst. Wirft [take] eine [SourceException], steht ihr Text am Handy. */
+    fun receive(page: ByteArray, take: suspend (String) -> Unit) = Pairing(page, scope, home()) {
+        try {
+            take(it)
+        } catch (e: SourceException) {
+            throw VpnException(e.text, e)
+        }
+        tr(R.string.phone_done)
     }
 
     /** Nimmt Gesuchtes vom Handy an, bis es jemand schliesst. */

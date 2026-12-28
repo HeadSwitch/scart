@@ -12,6 +12,7 @@ import de.scart.tv.data.Names
 import de.scart.tv.data.Playable
 import de.scart.tv.data.Slim
 import de.scart.tv.ui.Screen
+import de.scart.tv.ui.WelcomeStep
 import de.scart.tv.ui.duration
 import de.scart.tv.ui.phonePage
 import java.io.File
@@ -334,8 +335,16 @@ class EnglishScreenTest : UiBase() {
     @Test fun anmeldung() {
         Language.use(fake.context, "en")
         show()
-        until("Anmeldung") { shown("Connect your source") }
-        page("anmeldung")
+        until("Hallo") { shown("Hello.") }
+        page("hallo")
+        for (s in WelcomeStep.entries.drop(1)) {
+            rule.runOnUiThread { app.welcome.go(s) }
+            settle()
+            page("schritt-${s.name.lowercase()}")
+        }
+        rule.runOnUiThread { app.welcome.torbox = false; app.welcome.go(WelcomeStep.Storage) }
+        settle()
+        page("schritt-webdav")
         rule.runOnUiThread { app.showLists = true }
         until("M3U") { shown("Enter on your phone") }
         page("m3u-leer")

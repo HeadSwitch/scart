@@ -58,13 +58,30 @@ private val PHONE = mapOf(
  * Eine Seite fuers Handy in der Sprache des Fernsehers. Die Verschluesselung kommt aus pairing.html, damit es sie nur
  * einmal gibt.
  */
-fun phonePage(context: Context, page: Int): ByteArray {
+fun phonePage(context: Context, page: Int, ready: Map<String, String> = emptyMap()): ByteArray {
     fun text(id: Int) = context.resources.openRawResource(id).use { String(it.readBytes()) }
     val crypto = text(R.raw.pairing).substringAfter("<script>").substringBefore("if(typeof document")
     return text(page).replace("/*KRYPTO*/", crypto)
         .replace(Regex("\\{\\{(\\w+)\\}\\}")) { m ->
-            if (m.groupValues[1] == "lang") Language.code else TextUtils.htmlEncode(tr(PHONE.getValue(m.groupValues[1])))
+            val name = m.groupValues[1]
+            if (name == "lang") Language.code else ready[name] ?: TextUtils.htmlEncode(tr(PHONE.getValue(name)))
         }.toByteArray()
+}
+
+/** Ein Feld auf der Seite fuers Handy. Zurueck kommt je Feld eine Zeile "id=Text". */
+class FormField(val id: String, val label: String, val hint: String = "", val example: String = "", val type: String = "text", val needed: Boolean = true)
+
+/** Eine Seite fuers Handy mit beliebigen Feldern, dazu auf Wunsch ein Link. */
+fun phoneForm(context: Context, title: String, intro: String, fields: List<FormField>, link: Pair<String, String>? = null): ByteArray {
+    fun safe(text: String) = TextUtils.htmlEncode(text)
+    return phonePage(context, R.raw.form, mapOf(
+        "form_title" to safe(title), "form_intro" to safe(intro),
+        "form_link" to link?.let { (name, url) -> "<a href=\"${safe(url)}\" target=\"_blank\" rel=\"noopener noreferrer\">${safe(name)}</a>" }.orEmpty(),
+        "form_fields" to fields.joinToString("\n") { f ->
+            val hint = if (f.hint.isEmpty()) "" else "<small>${safe(f.hint)}</small>"
+            "<label>${safe(f.label)}$hint<input name=\"${f.id}\" type=\"${f.type}\" placeholder=\"${safe(f.example)}\"${if (f.needed) " data-needed" else ""} autocomplete=\"off\" autocapitalize=\"none\" spellcheck=\"false\"></label>"
+        },
+    ))
 }
 
 /** Drei Schritte links, QR-Code rechts. */

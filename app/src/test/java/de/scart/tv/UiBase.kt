@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -88,7 +89,10 @@ abstract class UiBase {
             if (check()) return
             settle(1)
         }
-        fail("Nicht eingetreten: $what (Fokus: $focused)")
+        // Was stattdessen dasteht, hilft bei Fehlern, die nur selten auftreten.
+        val seen = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNodes()
+            .flatMap { n -> n.config[SemanticsProperties.Text].map { it.text } }.distinct().take(12)
+        fail("Nicht eingetreten: $what (Fokus: $focused, sichtbar: $seen)")
     }
 
     /** "Verbindung pruefen", ohne den Fokus zu verschieben. */

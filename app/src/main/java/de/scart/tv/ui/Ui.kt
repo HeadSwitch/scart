@@ -144,6 +144,8 @@ class Ui(
     val place get() = places.last()
     val menu = FocusRequester()
     private var focusOwed = true
+    /** Die Schritte beim ersten Start. */
+    val welcome = Welcome()
     /** VPN-Einstellungen vor der ersten Anmeldung, wenn es noch kein Menue gibt. */
     var showVpn by mutableStateOf(false)
     /** Ebenso die Eingabe einer M3U-Liste. */
@@ -255,16 +257,26 @@ fun ScartRoot(app: Ui) {
         if (app.place.screen !is Screen.Play) Ambient()
         val guard by app.vpn.guard.state.collectAsState()
         val lists by app.library.lists.state.collectAsState()
-        // Eine M3U-Liste allein reicht auch.
-        if (account == null && lists.m3u == null) {
+        val owned by app.library.own.state.collectAsState()
+        // Eine M3U-Liste oder der eigene Speicher allein reicht auch.
+        val onlyOwn = account == null && lists.m3u == null
+        val source = !onlyOwn || owned.visible
+        LaunchedEffect(source) {
+            if (!source) app.welcome.go(WelcomeStep.Hello) else {
+                app.showLists = false
+                app.welcome.connected()
+            }
+        }
+        if (!source || app.welcome.step != null) {
             BackHandler(app.showVpn || app.showLists) { app.showVpn = false; app.showLists = false }
             return@Box when {
                 app.showVpn -> VpnScreen(app) { app.showVpn = false }
                 app.showLists -> ListsScreen(app) { app.showLists = false }
-                else -> SetupScreen(app)
+                else -> WelcomeScreen(app, source)
             }
         }
-        SideEffect { app.showLists = false }
+        // Ohne Anbieter waere die Startseite leer, dann beginnt es bei den eigenen Dateien.
+        LaunchedEffect(onlyOwn) { if (onlyOwn && app.place.screen == Screen.Home) app.switch(Screen.Own) }
         // Solange unbekannt ist, wer schaut, bleibt der Schirm leer.
         val all = remember { app.library.profiles.all }.collectAsState(null).value ?: return@Box
         val me = all.find { it.active } ?: all.first()

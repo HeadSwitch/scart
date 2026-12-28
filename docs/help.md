@@ -1,11 +1,21 @@
 # Help
 
+## Install
+
+Get the free app **Downloader** from the Amazon Appstore, enter the code **9527707** and allow the installation. The code always gets the
+latest version. More about Scart: [headswitch.github.io/scart](https://headswitch.github.io/scart/)
+
 ## First start
 
-Enter the server address, username and password of your Xtream provider. A free key from
-[themoviedb.org](https://www.themoviedb.org) is optional and adds title logos, backdrops, cast and the top 10.
+Scart asks a few short questions, one at a time:
 
-No Xtream login? Choose **With M3U link** instead.
+1. **VPN:** set one up right away or continue without.
+2. **Source:** the login from your provider (Xtream), an M3U link, or only your own files.
+3. **Pictures:** a free key from [themoviedb.org](https://www.themoviedb.org) adds title logos, backdrops, cast and the top 10. You can skip it.
+4. **Your own files:** TorBox or any storage with WebDAV, if you like.
+
+The easiest way to enter things is **Type on your phone**: scan the QR code, fill in the fields and send. On the TV, choose a line and
+press OK to type. Everything can be changed later in the settings.
 
 ## M3U and EPG
 

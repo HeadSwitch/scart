@@ -113,8 +113,6 @@
     <!-- Anmeldung -->
     <string name="setup_missing">Please enter the server address, username and password.</string>
     <string name="setup_try_http">%1$s If your provider has no HTTPS, put http:// in front.</string>
-    <string name="setup_title">Connect your source</string>
-    <string name="setup_text">You will find these details in the email from your provider. Typing is easier with the Fire TV app on your phone.</string>
     <string name="example_host">example.com:8080</string>
     <string name="setup_no_https">Without HTTPS your username and password travel unencrypted. Use https:// if your provider supports it.</string>
 
@@ -201,7 +199,7 @@
     <string name="disconnect">Disconnect</string>
     <string name="vpn_setup">Set up VPN</string>
     <string name="vpn_without">Continue without VPN</string>
-    <string name="back_to_setup">Back to sign-in</string>
+    <string name="back_to_setup">Continue setup</string>
     <string name="any_provider">Any provider with WireGuard</string>
     <string name="choose">choose</string>
     <string name="check_connection">Check connection</string>
@@ -340,7 +338,6 @@
     <string name="list_refused">The server denies access (%1$d).</string>
     <string name="list_error">The link returns an error (%1$d).</string>
     <string name="list_down">The link cannot be reached.</string>
-    <string name="setup_m3u">With M3U link</string>
     <string name="phone_link_intro">The links go straight to your TV, encrypted, and never to the internet.</string>
     <string name="phone_link_m3u">Link to your M3U list</string>
     <string name="phone_link_m3u_text">Leave empty to keep things as they are.</string>
@@ -441,4 +438,55 @@
     <string name="guide_group_help">Left / right to change category  ·  Down to channels  ·  OK for now</string>
     <string name="guide_empty">No listings</string>
     <string name="guide_live_now">Now</string>
+
+    <string name="welcome_hello">Hello.</string>
+    <string name="welcome_text">Nice to have you here. A few short steps and Scart is ready. You can skip most of them and change everything later.</string>
+    <string name="welcome_start">Let\'s go</string>
+    <string name="welcome_part">Step %1$d of %2$d</string>
+    <string name="welcome_later">You can do this later in the settings</string>
+    <string name="welcome_press_ok">Press OK to type</string>
+    <string name="welcome_skip">Skip</string>
+    <string name="welcome_next">Continue</string>
+    <string name="welcome_vpn">Do you want to use a VPN?</string>
+    <string name="welcome_vpn_text">With a VPN, your internet provider does not see what you watch. Bring your own, Scart works with every provider that offers WireGuard files.</string>
+    <string name="welcome_vpn_yes_text">Send the file from your provider by phone</string>
+    <string name="welcome_vpn_no">Continue without VPN</string>
+    <string name="welcome_vpn_runs">Your VPN is running</string>
+    <string name="welcome_vpn_runs_text">Scart uses it from the start. With the kill switch, Scart stops if the VPN ever drops.</string>
+    <string name="welcome_vpn_on_text">Everything goes through the VPN</string>
+    <string name="welcome_vpn_change">VPN settings</string>
+    <string name="welcome_vpn_change_text">Kill switch and servers</string>
+    <string name="welcome_source">What do you want to watch?</string>
+    <string name="welcome_source_text">Scart comes empty. Connect what you already use.</string>
+    <string name="welcome_source_note">Your details stay on this device and only go to your provider.</string>
+    <string name="welcome_login">Login from my provider</string>
+    <string name="welcome_login_text">Server address, username, password (Xtream)</string>
+    <string name="welcome_login_help">You will find all three in the email from your provider. Choose a line and press OK to type.</string>
+    <string name="welcome_server_hint">Often with a number at the end</string>
+    <string name="welcome_m3u">M3U link</string>
+    <string name="welcome_m3u_text">A list as a web address, with TV guide if you like</string>
+    <string name="welcome_only_own">Only my own files</string>
+    <string name="welcome_only_own_text">From TorBox or your storage with WebDAV</string>
+    <string name="welcome_phone">Type on your phone</string>
+    <string name="welcome_phone_text">The easiest way: scan the QR code, fill in, send</string>
+    <string name="welcome_phone_intro">Your details go straight to your TV, encrypted, and nowhere else.</string>
+    <string name="welcome_phone_fill">Fill in the fields</string>
+    <string name="welcome_phone_fill_text">They have the same names as on the TV.</string>
+    <string name="welcome_phone_send">Send</string>
+    <string name="welcome_phone_send_text">Scart checks them and continues by itself.</string>
+    <string name="welcome_pictures">Better pictures?</string>
+    <string name="welcome_pictures_text">With a free key from TMDB, Scart shows large artwork, the cast and a daily top 10.</string>
+    <string name="welcome_pictures_note">IMDb has no free access for apps, TMDB does. It then sees which titles you look at, and your IP address.</string>
+    <string name="welcome_key_phone_text">With the link to your free key</string>
+    <string name="welcome_key_intro">Sign in to TMDB, copy the key and paste it here.</string>
+    <string name="welcome_key_hint">Under Settings > API</string>
+    <string name="welcome_key_open">Open TMDB</string>
+    <string name="welcome_own">Your own files too?</string>
+    <string name="welcome_own_no">No, thanks</string>
+    <string name="welcome_torbox_text">With your TorBox email and password</string>
+    <string name="welcome_webdav_text">NAS, Nextcloud and other storage</string>
+    <string name="welcome_done">All set.</string>
+    <string name="welcome_done_text">Your library is ready. Have fun watching.</string>
+    <string name="welcome_loading">Your library is still loading. You can start right away, the rest appears by itself.</string>
+    <string name="welcome_go">Start watching</string>
 </resources>

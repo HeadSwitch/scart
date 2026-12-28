@@ -1,6 +1,6 @@
 # Baut eine neue Version von Scart und schickt sie ohne ADB auf den Stick.
 # Auf dem Stick dazu oeffnen: Scart > Einstellungen > Update. Die Reihenfolge ist egal.
-#   .\update.ps1 -Stick 192.168.1.3   beim ersten Mal, die Adresse steht auf dem Fernseher
+#   .\update.ps1 -Stick 192.168.0.50   beim ersten Mal, die Adresse steht auf dem Fernseher
 #   .\update.ps1                      danach, die Adresse ist gemerkt
 #   .\update.ps1 -OhneBauen           schickt die zuletzt gebaute Version noch einmal
 #   .\update.ps1 -GitHub              legt sie auf GitHub in den Zweig app, von dort holt Scart sie selbst

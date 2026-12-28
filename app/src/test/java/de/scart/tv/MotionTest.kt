@@ -139,7 +139,7 @@ class MotionTest : UiBase() {
     }
 
     @Test fun neueAnsichtWirdHellStattHartUmzuspringen() {
-        runBlocking { fake.connected() }
+        runBlocking { fake.connected(tmdb = false) }
         show()
         until("Start") { focused == "Metropolis" }
         settle(10)
@@ -156,7 +156,7 @@ class MotionTest : UiBase() {
 
     /** Zum Film gehoert oft dasselbe Hintergrundbild, da darf der Schirm nicht schwarz werden. */
     @Test fun vomStartZumFilmBlinktNichts() {
-        runBlocking { fake.connected() }
+        runBlocking { fake.connected(tmdb = false) }
         show()
         until("Start") { focused == "Metropolis" }
         settle(20)

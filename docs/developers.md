@@ -32,6 +32,8 @@ Describe what changed in `docs/releases/1.x.md`, commit, then run `update.ps1 -G
 branch, where Scart looks for updates, and tags the code. The tag creates the GitHub release.
 `update.ps1 -Stick <IP>` sends it straight to a Fire TV on the same network while **Settings > Update** is open. Add `-OhneBauen` to reuse the last build.
 
+The Downloader code 9527707 points to `scart.apk` on the `app` branch, so the repository, branch and file name must stay the same.
+
 Scart reads `latest.json` and `scart.apk` from the `app` branch through raw.githubusercontent.com, without an account or key. This only
 works while the repo is public.
 

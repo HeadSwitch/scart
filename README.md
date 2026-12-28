@@ -31,10 +31,11 @@ A free player for your Fire TV. No ads, no [tracking](docs/privacy.md), no accou
 ## Install
 
 1. Get the free app **Downloader** from the Amazon Appstore on your Fire TV.
-2. Enter this address:
+2. Enter this code:
    ```
-   github.com/HeadSwitch/scart/raw/app/scart.apk
+   9527707
    ```
+   It always gets the latest version. The full address works too: `github.com/HeadSwitch/scart/raw/app/scart.apk`
 3. Allow the installation when Fire TV asks, then open Scart.
 
 Works on Fire TV devices with Fire OS 6 or newer, but not on the newest sticks with Vega OS. In English and German.

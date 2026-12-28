@@ -21,6 +21,8 @@ android {
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
     buildTypes {
+        // Mit -Pscart.probe laesst sich eine zweite App neben die eingerichtete stellen, um den ersten Start am Geraet anzusehen.
+        debug { if (providers.gradleProperty("scart.probe").isPresent) applicationIdSuffix = ".probe" }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

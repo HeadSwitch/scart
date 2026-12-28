@@ -32,7 +32,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -57,11 +56,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.scart.tv.Language
 import de.scart.tv.R
-import de.scart.tv.data.Account
 import de.scart.tv.data.LIVE
 import de.scart.tv.data.MOVIE
 import de.scart.tv.data.SERIES
-import de.scart.tv.data.SourceException
 import de.scart.tv.data.SyncState
 import de.scart.tv.net.Updater
 import de.scart.tv.tr
@@ -135,68 +132,6 @@ fun Field(
                 }
             },
         )
-    }
-}
-
-@Composable
-fun SetupScreen(app: Ui) {
-    var server by remember { mutableStateOf("") }
-    var user by remember { mutableStateOf("") }
-    var pass by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val first = remember { FocusRequester() }
-    val connect = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) { first.requestFocus() }
-
-    fun submit() {
-        if (busy) return
-        val account = Account.parse(server, user, pass)
-        if (account == null) {
-            error = tr(R.string.setup_missing)
-            return
-        }
-        // Das Textfeld verlassen, sonst geht die Tastatur spaeter an anderer Stelle wieder auf.
-        runCatching { connect.requestFocus() }
-        keyboard?.hide()
-        busy = true
-        error = null
-        scope.launch {
-            try {
-                app.reset()
-                app.library.connect(account)
-            } catch (e: SourceException) {
-                error = if ("://" !in server) tr(R.string.setup_try_http, e.text) else e.message
-            }
-            busy = false
-        }
-    }
-
-    Row(Modifier.fillMaxSize().padding(horizontal = 90.dp), Arrangement.spacedBy(80.dp), Alignment.CenterVertically) {
-        Column(Modifier.width(300.dp), Arrangement.spacedBy(14.dp)) {
-            Txt("SCART", size = 15.sp, weight = FontWeight.Black)
-            Txt(tr(R.string.setup_title), size = 32.sp, weight = FontWeight.Bold)
-            Txt(
-                tr(R.string.setup_text),
-                size = 14.sp, height = 20.sp, color = Dim, lines = 5,
-            )
-        }
-        Column(Modifier.width(400.dp), Arrangement.spacedBy(12.dp)) {
-            Field(tr(R.string.server_address), server, { server = it }, Modifier.focusRequester(first), tr(R.string.example_host))
-            Field(tr(R.string.username), user, { user = it })
-            Field(tr(R.string.password), pass, { pass = it }, secret = true, last = true, onDone = ::submit)
-            Row(Modifier.padding(top = 6.dp).focusRestorer(connect).focusGroup(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Pill(if (busy) tr(R.string.checking) else tr(R.string.connect), ::submit, Modifier.focusRequester(connect))
-                Pill(tr(R.string.vpn_setup), { app.showVpn = true }, icon = Icons.Shield)
-                Pill(tr(R.string.setup_m3u), { app.showLists = true })
-            }
-            val note = error ?: if (server.trim().startsWith("http://", true)) {
-                tr(R.string.setup_no_https)
-            } else null
-            Box(Modifier.height(60.dp)) { note?.let { Txt(it, size = 13.sp, height = 18.sp, color = if (error != null) Paper else Dim, lines = 3) } }
-        }
     }
 }
 

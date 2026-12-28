@@ -48,7 +48,9 @@ class SkinsTest {
     @Test fun keineFestenGrautoene() {
         val hits = File("src/main/java/de/scart/tv/ui").walk().filter { it.extension == "kt" && it.name != "Skins.kt" }
             .flatMap { f -> Regex("Color\\(0x(?:FF|FD)[0-9A-F]{6}\\)").findAll(f.readText()).map { "${f.name}: ${it.value}" } }.distinct().toList()
-        assertEquals(listOf("ChoicePanel.kt: Color(0xFF52525B)", "Ui.kt: Color(0xFFB4B4BB)"), hits.sorted())
+        // Das Licht der Begruessung ist keine Farbe der Oberflaeche, es gehoert zum Logo und bleibt in jedem Skin gleich.
+        val light = listOf("0xFF1E8096", "0xFFD67A3A", "0xFFFAE2BE").map { "Welcome.kt: Color($it)" }
+        assertEquals(listOf("ChoicePanel.kt: Color(0xFF52525B)", "Ui.kt: Color(0xFFB4B4BB)") + light, hits.sorted())
     }
 }
 

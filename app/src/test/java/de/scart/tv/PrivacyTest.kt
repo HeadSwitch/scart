@@ -32,7 +32,7 @@ class PrivacyTest {
             // Updates. Das einzige, was von selbst fragt, und es laesst sich abschalten (ReleasesTest).
             "raw.githubusercontent.com",
             // Links auf den Seiten fuers Handy.
-            "account.protonvpn.com", "mullvad.net",
+            "account.protonvpn.com", "mullvad.net", "www.themoviedb.org",
             // Beispiele in Eingabefeldern und Namensraeume.
             "nas.beispiel.de", "beispiel.de", "nas.example.com", "example.com", "schemas.android.com",
         )

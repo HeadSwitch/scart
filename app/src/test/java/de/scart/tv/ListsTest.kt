@@ -15,6 +15,7 @@ import de.scart.tv.data.SourceException
 import de.scart.tv.data.SyncState
 import de.scart.tv.data.Xmltv
 import de.scart.tv.ui.Screen
+import de.scart.tv.ui.WelcomeStep
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -305,10 +306,13 @@ class ListsScreenTest : UiBase() {
         fake.m3u = sample(host)
         fake.epg = guide(fake.time)
         show()
-        until("Anmeldung") { shown("Quelle verbinden") }
-        shot("80-anmeldung")
-        press(DOWN, DOWN, DOWN, RIGHT, RIGHT)
-        assertEquals("Mit M3U-Link", focused)
+        until("Hallo") { focused == "Los geht's" }
+        press(OK)
+        until("VPN") { focused == "VPN einrichten" }
+        press(DOWN, OK)
+        until("Quelle") { focused == "Login vom Anbieter" }
+        press(DOWN)
+        assertEquals("M3U-Link", focused)
         press(OK)
         until("Seite") { focused == "Am Handy eingeben" }
         shot("81-m3u-leer")
@@ -324,7 +328,13 @@ class ListsScreenTest : UiBase() {
             .execute().use { it.code to it.body.string() }
         assertEquals(422 to "Das ist kein gültiger Link.", post("m3u=quatsch\nepg="))
         assertEquals("die Antwort kommt an, obwohl die Seite verschwindet", 200 to "Übernommen. Schau auf den Fernseher.", post("m3u=${host}liste.m3u?$LOGIN\nepg=${host}epg.xml.gz"))
-        until("gleich die Startseite") { shown("Neue Filme") && app.place.screen == Screen.Home }
+        until("gleich weiter mit den Bildern") { app.welcome.step == WelcomeStep.Pictures && focused == "Am Handy eintippen" }
+        press(DOWN, DOWN, OK)
+        until("eigene Dateien") { focused == "Nein, danke" }
+        press(OK)
+        until("fertig") { focused == "Jetzt schauen" }
+        press(OK)
+        until("die Startseite") { shown("Neue Filme") && app.place.screen == Screen.Home }
         rule.runOnUiThread { app.switch(Screen.Live) }
         until("Sender mit Programm") { shown("ARTE HD") && shown("Kunst & Krempel") }
         shot("82-live-m3u")

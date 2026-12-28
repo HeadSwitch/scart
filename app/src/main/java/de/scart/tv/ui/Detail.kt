@@ -57,6 +57,8 @@ import de.scart.tv.data.SourceException
 import de.scart.tv.data.Title
 import de.scart.tv.data.inCopy
 import de.scart.tv.tr
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @Stable
@@ -102,6 +104,19 @@ fun DetailScreen(app: Ui, key: String) {
         m.copy = lib.chosen(m.copies, key)
         m.similar = lib.dao.similar(t.kind, t.categoryId, m.copies.map { it.title.key }, 20)
         m.facts = Facts(t, lib.enrich(t, full = true))
+    }
+    // Der Player speichert die Wahl im Hintergrund, manchmal erst, wenn diese Seite schon offen ist.
+    LaunchedEffect(m.copies) {
+        if (m.copies.size > 1) lib.dao.choiceOf(family).distinctUntilChanged().collectLatest { chosen ->
+            val c = m.copies.find { it.title.key == chosen && chosen != m.copy?.title?.key } ?: return@collectLatest
+            // Erst die Folgen, dann der Wechsel: Sonst verschwindet kurz die Taste, auf der der Fokus steht.
+            if (c.title.series) try {
+                m.episodes = lib.dao.episodes(c.title.key).ifEmpty { lib.loadEpisodes(c.title) }
+            } catch (e: SourceException) {
+                m.episodes = null
+            }
+            m.copy = c
+        }
     }
     LaunchedEffect(m.copy?.title?.key) {
         val t = m.copy?.title?.takeIf { it.series } ?: return@LaunchedEffect

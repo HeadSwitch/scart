@@ -2,9 +2,7 @@ package de.scart.tv
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performTextReplacement
 import de.scart.tv.data.Playable
 import de.scart.tv.ui.Screen
 import kotlinx.coroutines.flow.first
@@ -12,7 +10,6 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,35 +26,12 @@ class BrowseTest : UiBase() {
         lib.refreshCharts()
     }
 
-    @Test fun einrichtung() {
-        show()
-        shot("01-einrichtung")
-        press(BACK)
-        assertEquals("Zurueck schliesst nur die Tastatur", "beispiel.de:8080", focused)
-        press(DOWN)
-        assertEquals("das leere Namensfeld", "", focused)
-        rule.onNodeWithTag("Serveradresse").performTextReplacement(fake.server.url("/").toString())
-        settle()
-        rule.onNodeWithText("unverschlüsselt durchs Netz", substring = true).assertExists()
-        rule.onNodeWithTag("Benutzername").performTextReplacement("nutzer")
-        rule.onNodeWithTag("Passwort").performTextReplacement("falsch")
-        press(DOWN, DOWN, DOWN)
-        assertEquals("Verbinden", focused)
-        press(OK)
-        until("Meldung zum falschen Passwort") {
-            rule.onAllNodesWithText("Benutzername oder Passwort ist falsch.").fetchSemanticsNodes().isNotEmpty()
-        }
-        assertNull(fake.library.account.value)
-        rule.onNodeWithTag("Passwort").performTextReplacement("geheim")
-        press(DOWN, OK)
-        until("Startseite mit Filmen") { focused == "Metropolis" }
-    }
-
     @Test fun ersteAnmeldungMitLangsamemServer() {
         fake.slow = 300
         show()
-        rule.runOnUiThread { app.reset() }
         runBlocking { fake.library.connect(fake.account) }
+        until("Quelle da") { app.welcome.step != null }
+        rule.runOnUiThread { app.welcome.finish(); app.reset() }
         until("Ladeanzeige") { rule.onAllNodesWithText("werden geladen", substring = true).fetchSemanticsNodes().isNotEmpty() }
         until("Fokus auf dem ersten Film, nicht im Menue") { focused == "Metropolis" }
     }
