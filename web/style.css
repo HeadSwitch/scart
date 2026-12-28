@@ -115,9 +115,9 @@ footer p { max-width: 46rem }
   /* Am Handy steht der Fernseher oben und der Text laeuft darunter durch. */
   .bar { position: relative; padding: 12px var(--edge) }
   .stage { display: block }
-  .room { height: auto; padding: 6px 0 14px; z-index: 2; background: var(--ink); margin: 0 calc(var(--edge) * -1); padding-inline: 10px }
+  .room { height: auto; padding: 6px 0 14px; z-index: 2; background: var(--ink); margin: 0 calc(var(--edge) * -1); padding-inline: 10px; justify-items: center }
   .room::after { content: ""; position: absolute; inset: 100% 0 auto; height: 28px; background: linear-gradient(var(--ink), transparent); pointer-events: none }
-  .set { width: min(100%, 62svh) }
+  .set { width: min(100%, 62svh); container-type: inline-size }
   .under { margin-top: 12px; padding: 0 calc(var(--edge) - 10px); font-size: .875rem }
   .remote button { width: 42px; height: 42px }
   .chapter { min-height: 66svh; padding: 34px 0; scroll-margin-top: calc(56vw + 70px) }
@@ -130,6 +130,9 @@ footer p { max-width: 46rem }
   li > :last-child { grid-column: 2 }
   .code { margin-top: 10px }
 }
+/* Neben den Tasten ist zu wenig Platz fuer den Hinweis: dann stehen sie allein in der Mitte. */
+@container (min-width: 361px) and (max-width: 560px) { .under p { max-width: 8rem; line-height: 1.35 } .remote button { width: 38px } }
+@container (max-width: 330px) { .under { justify-content: center } .under p { display: none } }
 @media (max-width: 520px) { .four { grid-template-columns: 1fr } .under p { max-width: 8rem; line-height: 1.35 } .remote button { width: 38px } }
 @media (max-width: 360px) { .under { justify-content: center } .under p { display: none } }
 @media (max-height: 640px) and (min-width: 900px) { .room { padding-top: 48px } .set { width: min(100%, (100svh - 150px) * 16 / 9) } .under { margin-top: 17px } .chapter { padding: 60px 0 } .bar { padding-block: 10px } }
