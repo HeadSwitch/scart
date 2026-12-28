@@ -61,7 +61,7 @@ class Updater(
         data class Ready(val file: File, val name: String) : State
     }
 
-    /** Was auf GitHub bereitliegt. [None] heisst: noch kein Zugang eingerichtet. */
+    /** Was auf GitHub bereitliegt. [None] heisst: Die Suche ist abgeschaltet, und niemand hat von Hand gesucht. */
     sealed interface Online {
         data object None : Online
         data object Checking : Online
@@ -72,28 +72,39 @@ class Updater(
         }
     }
 
-    private val _online = MutableStateFlow(if (prefs?.updateToken == null) Online.None else Online.Current)
+    private val _online = MutableStateFlow(if (prefs?.autoUpdate == true) Online.Current else Online.None)
     val online: StateFlow<Online> = _online
     private var checkedAt: Long? = null
 
-    /** Beim Start und danach alle paar Stunden. Fehler bleiben still, sie zeigt erst die Update-Seite. */
+    private val _auto = MutableStateFlow(prefs?.autoUpdate == true)
+    /** Sucht Scart von selbst? Abgeschaltet geht erst auf Knopfdruck etwas an GitHub. */
+    val auto: StateFlow<Boolean> = _auto
+
+    fun setAuto(on: Boolean) {
+        prefs?.autoUpdate = on
+        _auto.value = on
+        if (!on && _online.value !is Online.Available) _online.value = Online.None
+        if (on) scope.launch { check() }
+    }
+
+    /** Beim Start und danach alle paar Stunden, solange die Suche an ist. Fehler bleiben still, sie zeigt erst die Update-Seite. */
     fun checkIfOld() {
         val at = checkedAt
-        if (prefs?.updateToken == null || at != null && System.nanoTime() - at < 6 * 3_600_000_000_000L) return
+        if (!_auto.value || at != null && System.nanoTime() - at < 6 * 3_600_000_000_000L) return
         scope.launch {
             check()
             if (_online.value is Online.Failed) {
-                _online.value = Online.Current
+                _online.value = if (_auto.value) Online.Current else Online.None
                 checkedAt = null
             }
         }
     }
 
     suspend fun check() {
-        val token = prefs?.updateToken ?: return
+        val source = releases ?: return
         _online.value = Online.Checking
         _online.value = try {
-            val r = releases!!.latest(token)
+            val r = source.latest()
             checkedAt = System.nanoTime()
             if (r.code > installed.code) Online.Available(r) else Online.Current
         } catch (e: UpdateException) {
@@ -104,7 +115,6 @@ class Updater(
     /** Laedt die Version von [Online.Available] und legt sie zum Installieren bereit. Nur, solange die Seite offen ist. */
     suspend fun download() {
         val release = (_online.value as? Online.Available)?.release ?: return
-        val token = prefs?.updateToken ?: return
         val t = synchronized(this) { turn } ?: return
         if (!t.busy.compareAndSet(false, true)) return
         val file = File(dir, "scart.apk")
@@ -112,7 +122,7 @@ class Updater(
             dir.mkdirs()
             if (dir.usableSpace < release.size * 3) throw UpdateException(msg(R.string.no_space))
             show(t, State.Receiving(0))
-            releases!!.download(token, release, file) { show(t, State.Receiving(it)) }
+            releases!!.download(release, file) { show(t, State.Receiving(it)) }
             val new = withContext(Dispatchers.IO) { runCatching { read(file) }.getOrNull() }
             problem(new)?.let { throw UpdateException(Msg.plain(it)) }
             show(t, State.Ready(file, new!!.name))
@@ -123,41 +133,6 @@ class Updater(
         } finally {
             t.busy.set(false)
         }
-    }
-
-    /** Prueft den Schluessel und speichert ihn nur, wenn er passt. */
-    suspend fun connect(text: String) {
-        val token = Releases.token(text)
-        releases!!.check(token)
-        prefs!!.updateToken = token
-        check()
-    }
-
-    fun disconnect() {
-        prefs?.updateToken = null
-        _online.value = Online.None
-    }
-
-    /** Offene Einrichtung per Handy. */
-    var pairing: Pairing? = null
-        private set
-
-    fun startPairing(page: ByteArray, onDone: () -> Unit): Pairing {
-        pairing?.close()
-        return Pairing(page, scope, home()) { text ->
-            try {
-                connect(text)
-            } catch (e: UpdateException) {
-                throw VpnException(e.text, e)
-            }
-            onDone()
-            tr(R.string.phone_done)
-        }.also { pairing = it }
-    }
-
-    fun stopPairing() {
-        pairing?.close()
-        pairing = null
     }
 
     /** Ein Durchgang von [start] bis [stop]. Was danach noch ankommt, zaehlt nicht mehr. */

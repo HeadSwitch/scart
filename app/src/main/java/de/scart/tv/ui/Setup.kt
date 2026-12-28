@@ -336,6 +336,7 @@ fun SettingsScreen(app: Ui) {
             "This product uses the TMDB API but is not endorsed or certified by TMDB.  ·  IP Geolocation by DB-IP (db-ip.com)",
             size = 11.sp, color = Faded,
         )
+        Txt("Free software under GPL 3.0. Source and licenses: github.com/HeadSwitch/scart", size = 11.sp, color = Faded)
     }
 }
 

@@ -135,9 +135,9 @@ class LanguageTest {
     }
 
     @Test fun handySeitenInDerSpracheDesFernsehers() {
-        for ((code, vpn, key) in listOf(Triple("de", "VPN einrichten", "Schlüssel einfügen"), Triple("en", "Set up VPN", "Paste the key"))) {
+        for ((code, vpn) in listOf("de" to "VPN einrichten", "en" to "Set up VPN")) {
             Language.use(context, code)
-            val pages = listOf(R.raw.pairing to vpn, R.raw.token to key, R.raw.link to if (code == "de") "Link zum EPG" else "Link to your EPG",
+            val pages = listOf(R.raw.pairing to vpn, R.raw.link to if (code == "de") "Link zum EPG" else "Link to your EPG",
                 R.raw.speak to if (code == "de") "Was suchst du?" else "What are you looking for?").map { (id, want) ->
                 String(phonePage(context, id)).also { page ->
                     assertTrue(want, android.text.TextUtils.htmlEncode(want) in page && "<html lang=\"$code\">" in page)
@@ -251,17 +251,17 @@ class EnglishScreenTest : UiBase() {
         until("Kategorien") { shown("Hold OK to move") }
         page("kategorien")
         rule.runOnUiThread { app.open(Screen.Update) }
-        until("Update") { shown("Start update.ps1") }
-        page("update-pc")
+        until("Update") { shown("Automatic updates are off") }
+        page("update-aus")
         rule.runOnUiThread { fake.guard.setRoute(CountingRoute()) }
         until("Hinweis zum VPN") { shown("Nothing arriving?") }
         page("update-vpn")
         fake.release = fakeApk(6)
-        runBlocking { fake.updater.connect("github_pat_nurLesen123") }
+        runBlocking { fake.updater.check() }
         until("Angebot") { shown("Version 1.6 is here") }
         page("update-neu")
         fake.release = fakeApk(5)
-        runBlocking { fake.updater.check() }
+        rule.runOnUiThread { fake.updater.setAuto(true) }
         until("aktuell") { shown("Scart is up to date") }
         page("update-aktuell")
         fake.mayInstall = false

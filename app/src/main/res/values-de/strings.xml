@@ -263,14 +263,6 @@
     <string name="phone_sending">Wird gesendet</string>
     <string name="phone_too_big">Diese Datei ist zu groß</string>
     <string name="phone_unreachable">Der Fernseher ist nicht erreichbar. Ist die Seite dort noch offen und das Handy im selben WLAN?</string>
-    <string name="phone_key_intro">Der Schlüssel geht verschlüsselt direkt an deinen Fernseher, nicht ins Internet.</string>
-    <string name="phone_key_create">Schlüssel bei GitHub erstellen</string>
-    <string name="phone_key_repo">Repository access: \"Only select repositories\" und dort nur \"scart\".</string>
-    <string name="phone_key_rights">Permissions: \"Contents\" auf \"Read-only\", sonst nichts.</string>
-    <string name="phone_key_return">Danach kopieren und hierher zurück.</string>
-    <string name="phone_key_open">GitHub öffnen</string>
-    <string name="phone_key_paste">Schlüssel einfügen</string>
-    <string name="phone_key_paste_text">Er beginnt mit github_pat_</string>
 
     <!-- Profile -->
     <string name="who_watches">Wer schaut?</string>
@@ -371,17 +363,11 @@
 
     <!-- Updates -->
     <string name="update">Update</string>
-    <string name="updates_github">Updates von GitHub</string>
-    <string name="key_create">Schlüssel erstellen</string>
-    <string name="key_create_text">Die Seite auf dem Handy führt dich hin.</string>
-    <string name="key_send">Schlüssel senden</string>
-    <string name="key_send_text">Danach sieht Scart selbst nach neuen Versionen.</string>
     <string name="update_allow_once">Einmal erlauben</string>
     <string name="update_receiving">Update kommt an</string>
     <string name="update_searching">Suche nach Updates</string>
     <string name="update_current">Scart ist aktuell</string>
     <string name="update_failed">Hat nicht geklappt</string>
-    <string name="update_pc">Update vom PC</string>
     <string name="allow_press">Erlaubnis geben drücken</string>
     <string name="allow_press_text">Die Einstellungen des Sticks gehen auf.</string>
     <string name="allow_switch">Scart einschalten</string>
@@ -391,20 +377,15 @@
     <string name="allow_missing">Die Seite lässt sich nicht öffnen. Du findest sie unter Einstellungen > Mein Fire TV > Entwickleroptionen.</string>
     <string name="allow">Erlaubnis geben</string>
     <string name="update_size">%1$d MB von GitHub. Vor dem Installieren fragt Fire OS nach.</string>
-    <string name="update_auto_text">Scart sieht bei jedem Start selbst nach. Gibt es etwas Neues, erscheint ein Punkt an den Einstellungen.</string>
+    <string name="update_auto_text">Scart fragt beim Start bei GitHub nach. GitHub sieht dabei deine IP-Adresse. Gibt es etwas Neues, erscheint ein Punkt an den Einstellungen.</string>
+    <string name="update_off">Automatische Updates sind aus</string>
+    <string name="update_off_text">Scart sieht nur nach, wenn du den Knopf drückst. GitHub sieht dabei deine IP-Adresse.</string>
+    <string name="update_auto">Automatisch suchen: %1$s</string>
     <string name="update_confirm_text">Bestätige die Frage von Fire OS. Danach startest du Scart neu, Verlauf und Favoriten bleiben.</string>
     <string name="update_no_installer">Fire OS hat das Installieren nicht geöffnet.</string>
-    <string name="pc_start">Am PC update.ps1 starten</string>
-    <string name="pc_start_text">Er muss im selben Heimnetz sein.</string>
-    <string name="pc_wait">Kurz warten</string>
-    <string name="pc_wait_text">Die neue Version kommt hier von selbst an.</string>
-    <string name="pc_confirm">Bestätigen</string>
-    <string name="pc_confirm_text">Fire OS fragt, ob Scart aktualisiert werden soll.</string>
     <string name="install">Installieren</string>
     <string name="load_now">Jetzt laden</string>
     <string name="search_again">Noch einmal suchen</string>
-    <string name="auto_github">Automatisch von GitHub</string>
-    <string name="device_address">Adresse des Sticks</string>
     <string name="or_from_pc">Oder vom PC an diese Adresse</string>
     <string name="installed">Installiert</string>
     <string name="pc_vpn_hint">Kommt nichts an? Erlaube in deiner VPN-App Verbindungen ins Heimnetz (LAN) oder trenne das VPN kurz.</string>
@@ -420,14 +401,10 @@
     <string name="apk_old">Version %1$s ist nicht neuer als die installierte %2$s.</string>
     <string name="release_unreadable">Die Angaben zur neuen Version sind unlesbar.</string>
     <string name="release_damaged">Die Datei kam beschädigt an. Bitte noch einmal versuchen.</string>
-    <string name="release_key_invalid">Der Schlüssel ist ungültig oder abgelaufen.</string>
     <string name="release_refused">GitHub lehnt die Anfrage gerade ab. Bitte später noch einmal versuchen.</string>
-    <string name="release_no_access">Dieser Schlüssel darf %1$s nicht lesen.</string>
     <string name="release_none">Auf GitHub liegt noch keine Version bereit.</string>
     <string name="release_error">GitHub meldet einen Fehler (%1$d).</string>
     <string name="release_down">GitHub ist nicht erreichbar.</string>
-    <string name="release_key_broad">Dieser Schlüssel darf zu viel. Nimm einen vom Typ Fine-grained, er beginnt mit github_pat_.</string>
-    <string name="release_key_wrong">Das ist kein Schlüssel von GitHub. Er beginnt mit github_pat_.</string>
 
     <!-- Meldungen von Quelle und Speicher -->
     <string name="loading_movies">Filme werden geladen</string>

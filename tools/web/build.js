@@ -3,6 +3,8 @@
 const fs = require('fs'), path = require('path')
 const out = path.resolve(__dirname, '../../web')
 const REPO = 'https://github.com/HeadSwitch/scart'
+// Wo die Seite steht. Aendert sich die Adresse, genuegt diese Zeile und ein neuer Lauf.
+const SITE = 'https://headswitch.github.io/scart/'
 const APK = 'github.com/HeadSwitch/scart/raw/app/scart.apk'
 
 const texts = {
@@ -32,9 +34,9 @@ const texts = {
     copy: 'Copy address', copied: 'Copied', failed: 'Select the address and copy it',
     works: 'Runs on Fire TV devices with Fire OS 6 or newer. It does not run on the newest sticks with Vega OS.',
     legal: 'Scart is only a player. It comes without any movies, shows or channels.',
-    tmdb: 'This product uses the TMDB API but is not endorsed or certified by TMDB.',
-    privacy: 'This page sets no cookies and counts nobody. The TV above is a replica for your browser, its movie pictures were drawn for Scart and its channels are made up.',
-    links: [['Source code', REPO], ['Help', REPO + '/blob/main/docs/help.md'], ['Privacy in the app', REPO + '/blob/main/docs/privacy.md'], ["What's new", REPO + '/releases']],
+    tmdb: 'This product uses the TMDB API but is not endorsed or certified by TMDB. Scart is not affiliated with Amazon. Fire TV is a trademark of Amazon.com, Inc. or its affiliates.',
+    privacy: 'This page sets no cookies and counts nobody. It is hosted on GitHub Pages, so GitHub sees your IP address. The TV above is a replica for your browser, its movie pictures were drawn for Scart and its channels are made up.',
+    links: [['Source code', REPO], ['Help', REPO + '/blob/main/docs/help.md'], ['Privacy in the app', REPO + '/blob/main/docs/privacy.md'], ["What's new", REPO + '/releases'], ['Licenses', REPO + '/blob/main/docs/licenses.md']],
     app: {
       continue: 'Continue watching', fresh: 'New movies', resume: 'Resume', play: 'Play', again: 'Start over', favorite: 'Favorite', mark: 'S1 E3', season: 'Season', episode: 'Episode',
       audio: 'Audio', subs: 'Subtitles', next: 'Next episode', line: 'Whoever holds the red book knows every name.', live: 'Live', now: 'Now', guide: 'TV guide', group: 'All channels', guideHelp: 'Up / down for channels  ·  Left / right for time  ·  OK to watch live',
@@ -94,9 +96,9 @@ const texts = {
     copy: 'Adresse kopieren', copied: 'Kopiert', failed: 'Bitte markieren und kopieren',
     works: 'Läuft auf Fire-TV-Geräten mit Fire OS 6 oder neuer. Auf den neuesten Sticks mit Vega OS läuft es nicht.',
     legal: 'Scart ist nur ein Player. Filme, Serien oder Sender bringt es nicht mit.',
-    tmdb: 'Dieses Produkt nutzt die API von TMDB, wird von TMDB aber weder unterstützt noch zertifiziert.',
-    privacy: 'Diese Seite setzt keine Cookies und zählt niemanden. Der Fernseher oben ist ein Nachbau für den Browser, seine Filmbilder sind für Scart gezeichnet und die Sender erfunden.',
-    links: [['Quellcode', REPO], ['Hilfe (Englisch)', REPO + '/blob/main/docs/help.md'], ['Datenschutz der App (Englisch)', REPO + '/blob/main/docs/privacy.md'], ['Neuerungen (Englisch)', REPO + '/releases']],
+    tmdb: 'Dieses Produkt nutzt die API von TMDB, wird von TMDB aber weder unterstützt noch zertifiziert. Scart gehört nicht zu Amazon. Fire TV ist eine Marke von Amazon.com, Inc. oder verbundenen Unternehmen.',
+    privacy: 'Diese Seite setzt keine Cookies und zählt niemanden. Sie liegt bei GitHub Pages, GitHub sieht also deine IP-Adresse. Der Fernseher oben ist ein Nachbau für den Browser, seine Filmbilder sind für Scart gezeichnet und die Sender erfunden.',
+    links: [['Quellcode', REPO], ['Hilfe (Englisch)', REPO + '/blob/main/docs/help.md'], ['Datenschutz der App (Englisch)', REPO + '/blob/main/docs/privacy.md'], ['Neuerungen (Englisch)', REPO + '/releases'], ['Lizenzen (Englisch)', REPO + '/blob/main/docs/licenses.md']],
     app: {
       continue: 'Weiterschauen', fresh: 'Neue Filme', resume: 'Fortsetzen', play: 'Abspielen', again: 'Von vorn', favorite: 'Favorit', mark: 'S1 F3', season: 'Staffel', episode: 'Folge',
       audio: 'Tonspur', subs: 'Untertitel', next: 'Nächste Folge', line: 'Wer das rote Buch hat, kennt jeden Namen.', live: 'Live', now: 'Jetzt', guide: 'TV-Guide', group: 'Alle Sender', guideHelp: 'Hoch / runter für Sender  ·  Links / rechts für die Zeit  ·  OK für Live-TV',
@@ -209,6 +211,18 @@ const page = (l, t) => {
 <meta name="color-scheme" content="dark">
 <title>${t.title}</title>
 <meta name="description" content="${t.description}">
+<link rel="canonical" href="${SITE}${l === 'de' ? 'de/' : ''}">
+<link rel="alternate" hreflang="en" href="${SITE}">
+<link rel="alternate" hreflang="de" href="${SITE}de/">
+<link rel="alternate" hreflang="x-default" href="${SITE}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="${SITE}${l === 'de' ? 'de/' : ''}">
+<meta property="og:title" content="${t.title}">
+<meta property="og:description" content="${t.description}">
+<meta property="og:image" content="${SITE}img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="${up}icon.svg" type="image/svg+xml">
 <link rel="preload" href="${up}fonts/roboto-medium.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="${up}style.css">
@@ -294,4 +308,7 @@ for (const l in texts) {
 // Das grobe Raster der Landkarte, dasselbe wie in der App.
 const land = fs.readFileSync(path.resolve(__dirname, '../../app/src/main/res/raw/land.bin')).subarray(0, 1500)
 fs.writeFileSync(path.join(out, 'land.js'), `// Erzeugt von tools/web/build.js aus Natural Earth, gemeinfrei.\nconst LAND = '${land.toString('base64')}'\n`)
-fs.writeFileSync(path.join(out, 'icon.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0b0b0c"/><path fill="none" stroke="#f4f4f5" stroke-width="7" d="M46,14h-18a9,9 0,0 0,0 18h8a9,9 0,0 1,0 18h-18"/></svg>\n`)
+// Dasselbe Licht wie auf der Kachel der App (tools/web/logo.html).
+const glow = (id, x, y, r, c) => `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${x}" cy="${y}" r="${r}"><stop stop-color="${c}"/><stop offset=".5" stop-color="${c}" stop-opacity=".5"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`
+const lit = id => `<rect width="64" height="64" rx="14" fill="url(#${id})"/>`
+fs.writeFileSync(path.join(out, 'icon.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs>${glow('a', 6, 68, 52, '#d67a3a')}${glow('b', 61, 67, 54, '#1e8096')}${glow('c', 32, 72, 31, '#fae2be')}</defs><rect width="64" height="64" rx="14" fill="#0b0b0c"/>${lit('a')}${lit('b')}${lit('c')}<path fill="none" stroke="#f4f4f5" stroke-width="7" d="M46,14h-18a9,9 0,0 0,0 18h8a9,9 0,0 1,0 18h-18"/></svg>\n`)

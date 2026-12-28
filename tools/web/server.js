@@ -4,7 +4,7 @@ const http = require('http'), fs = require('fs'), path = require('path')
 const root = path.resolve(__dirname, '../..')
 const types = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', woff: 'font/woff', json: 'application/json' }
 // Nur diese Ordner sind lesbar und nur in diese kommen Bilder.
-const readable = ['tools/web/', 'app/src/test/art/', 'app/build/shots/'], writable = ['app/src/test/art/', 'web/img/', 'docs/']
+const readable = ['tools/web/', 'app/src/test/art/', 'app/build/shots/'], writable = ['app/src/test/art/', 'web/img/', 'docs/', 'app/src/main/res/drawable-xxxhdpi/']
 
 http.createServer((q, r) => {
   const url = new URL(q.url, 'http://x'), want = path.posix.normalize(decodeURIComponent(url.pathname)).slice(1)

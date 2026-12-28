@@ -6,7 +6,7 @@
 
 A free player for your Fire TV. No ads, no [tracking](docs/privacy.md), no account with us.
 
-**[Download](https://github.com/HeadSwitch/scart/releases/latest)** &nbsp;·&nbsp; [Install](#install) &nbsp;·&nbsp; [Help](docs/help.md)
+**[Download](https://github.com/HeadSwitch/scart/releases/latest)** &nbsp;·&nbsp; [Try it in your browser](https://headswitch.github.io/scart/) &nbsp;·&nbsp; [Install](#install) &nbsp;·&nbsp; [Help](docs/help.md)
 
 </div>
 
@@ -44,4 +44,5 @@ Works on Fire TV devices with Fire OS 6 or newer, but not on the newest sticks w
 Scart is only a player. It comes without any movies, shows or channels. You connect what you already use: an Xtream login,
 an M3U list, WebDAV storage or a TorBox account.
 
-<sub>[What's new](https://github.com/HeadSwitch/scart/releases) · [Privacy](docs/privacy.md) · [For developers](docs/developers.md) · [GPL-3.0](LICENSE)<br>Movie pictures drawn for Scart, channels made up. Uses the TMDB API but is not endorsed or certified by TMDB.</sub>
+<sub>[What's new](https://github.com/HeadSwitch/scart/releases) · [Privacy](docs/privacy.md) · [For developers](docs/developers.md) · [GPL-3.0](LICENSE) · [Licenses](docs/licenses.md)<br>Movie pictures drawn for Scart, channels made up. Uses the TMDB API but is not endorsed or certified by TMDB.
+Scart is not affiliated with Amazon. Fire TV is a trademark of Amazon.com, Inc. or its affiliates.</sub>

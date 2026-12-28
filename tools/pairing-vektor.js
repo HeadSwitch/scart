@@ -11,7 +11,7 @@ for (let n = 0; n < 300; n++) {
 }
 // Die anderen Seiten bekommen denselben Teil eingesetzt (phonePage in PairingScreen.kt). Er muss dort laufen und dasselbe liefern.
 const part = html.match(/<script>([\s\S]*?)if\(typeof document/)[1]
-for (const page of ['token', 'link', 'speak']) {
+for (const page of ['link', 'speak']) {
   const full = fs.readFileSync(path.join(__dirname, `../app/src/main/res/raw/${page}.html`), 'utf8').replace('/*KRYPTO*/', () => part)
   new Function(full.match(/<script>([\s\S]*)<\/script>/)[1])
 }

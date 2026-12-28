@@ -21,8 +21,10 @@ All texts are in `app/src/main/res/values/strings.xml` (English) and `values-de/
 The TV on the page is a small replica of the app: `web/tv.js` and `web/tv.css`, the globe is in `web/globe.js`. Change it along with the app.
 The movie pictures are painted by `tools/web/art.js` and resized by `/tools/web/bilder.html`. The page loads nothing from other servers.
 
-The pictures in the README come from `/tools/web/repo.html`. It frames real screenshots of the app.
+The tile and icon of the app are drawn by `/tools/web/logo.html`. The pictures in the README come from `/tools/web/repo.html`. It frames real screenshots of the app.
 Take new ones first by running the test `SiteShots` with `-Pscart.preview=seite`.
+
+Every push to `main` that changes `web` puts it on https://headswitch.github.io/scart/ through GitHub Pages.
 
 ## Releasing an update
 
@@ -30,8 +32,8 @@ Describe what changed in `docs/releases/1.x.md`, commit, then run `update.ps1 -G
 branch, where Scart looks for updates, and tags the code. The tag creates the GitHub release.
 `update.ps1 -Stick <IP>` sends it straight to a Fire TV on the same network while **Settings > Update** is open. Add `-OhneBauen` to reuse the last build.
 
-Automatic updates need a personal fine-grained GitHub token with **Contents: Read-only**. It is entered by phone under
-**Settings > Update > Automatic from GitHub**.
+Scart reads `latest.json` and `scart.apk` from the `app` branch through raw.githubusercontent.com, without an account or key. This only
+works while the repo is public.
 
 Scart only accepts newer versions with the same signature. The signing key is `.tools\android-home\debug.keystore`.
 Back it up and never commit it.
@@ -41,8 +43,4 @@ Back it up and never commit it.
 Scart is free software under the [GNU General Public License 3.0](../LICENSE). You may use, change and share it. If you publish a
 changed version, publish its source code under the same license.
 
-## Credits
-
-Roboto and Droid Sans Mono by Google, Apache License 2.0.
-Natural Earth, world-countries, IP Geolocation by [DB-IP](https://db-ip.com).
-This product uses the TMDB API but is not endorsed or certified by TMDB.
+What Scart is built on and under which licenses: [licenses.md](licenses.md).

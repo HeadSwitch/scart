@@ -180,7 +180,7 @@ class UpdateScreenTest : UiBase() {
         assertEquals("Update", focused)
         shot("30-einstellungen-update")
         press(OK)
-        until("Update-Seite") { focused == "Abbrechen" }
+        until("Update-Seite") { focused == "Nach Updates sehen" }
         shot("31-update-wartet")
 
         assertFalse(shown("Kommt nichts an?"))
@@ -198,7 +198,7 @@ class UpdateScreenTest : UiBase() {
         // Auch bei scharfem Kill-Switch ohne VPN bleibt die Seite stehen.
         rule.runOnUiThread { fake.vpn.setKillSwitch(true) }
         settle()
-        assertTrue(shown("Update vom PC"))
+        assertTrue(shown("Automatische Updates sind aus"))
         val at = (fake.updater.state.value as Updater.State.Waiting).address
         assertEquals(422, send(at, fakeApk(5)).first)
         until("Ablehnung steht da") { shown("nicht neuer") }

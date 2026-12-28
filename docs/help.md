@@ -78,6 +78,14 @@ and your VPN provider can still see your connections.
 **Check connection** asks Proton which address others can see. Scart only does this when you press it. Until then, a VPN app on your device
 shows up as a question mark on the globe.
 
+## Updates
+
+Scart checks GitHub for a new version when it starts, at most every six hours. If there is one, a dot appears on the settings icon. Open
+**Settings > Update** and choose **Download now**. Fire OS asks before anything is installed.
+
+GitHub sees your IP address when Scart checks. If you do not want that, set **Check automatically** to off. Then Scart only checks when you
+press the button.
+
 ## Your own files
 
 Turn it on under **Settings > My media** and connect WebDAV or TorBox. Scart recognizes files by name, for example

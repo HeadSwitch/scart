@@ -1,19 +1,14 @@
 package de.scart.tv
 
 import androidx.compose.ui.test.onAllNodesWithText
-import de.scart.tv.net.UpdateException
+import de.scart.tv.data.Prefs
 import de.scart.tv.net.Updater
 import de.scart.tv.ui.Screen
 import java.io.File
 import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,53 +16,69 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-private const val GOOD = "github_pat_nurLesen123"
-
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30], application = TestApp::class)
 class ReleasesTest {
-    private val fake = Fake()
+    private val fake = Fake(autoUpdate = true)
     private val updater get() = fake.updater
     private val offer get() = updater.online.value
+    private val asked get() = fake.requests.toList().filter { "github" in it }
 
     @After fun close() {
         updater.stop()
         fake.close()
     }
 
-    private fun refused(token: String) = assertThrows(UpdateException::class.java) { runBlocking { updater.connect(token) } }.message!!
+    private fun wait(what: String, check: () -> Boolean) {
+        repeat(200) { if (check()) return else Thread.sleep(25) }
+        throw AssertionError("Nicht eingetreten: $what ($offer)")
+    }
 
-    @Test fun holtNeueVersionVonGithub() = runBlocking {
-        assertEquals(Updater.Online.None, offer)
-        updater.check()
-        assertTrue("ohne Zugang keine Anfrage", fake.requests.none { "github" in it })
+    @Test fun holtNeueVersionOhneSchluessel() = runBlocking {
         fake.release = fakeApk(6)
-        updater.connect(" $GOOD\n")
+        updater.checkIfOld()
+        wait("Angebot beim Start") { offer is Updater.Online.Available }
         assertEquals("1.6", (offer as Updater.Online.Available).release.name)
+        updater.checkIfOld()
+        Thread.sleep(200)
+        assertEquals("gleich danach nicht noch einmal", listOf("/github/HeadSwitch/scart/app/latest.json"), asked)
         updater.start()
         updater.download()
         val ready = updater.state.value as Updater.State.Ready
         assertEquals("1.6", ready.name)
         assertTrue(fakeApk(6).contentEquals(ready.file.readBytes()))
+    }
 
-        val raw = fake.context.getSharedPreferences("lumen", 0).all.values.joinToString()
-        assertFalse("Schluessel verschluesselt gespeichert", "github_pat" in raw)
-        updater.disconnect()
-        assertNull(fake.library.prefs.updateToken)
+    /** Abgeschaltet erfaehrt GitHub nichts, bis jemand den Knopf drueckt. */
+    @Test fun abgeschaltetFragtNiemand() = runBlocking {
+        fake.release = fakeApk(6)
+        updater.setAuto(false)
+        assertEquals(Updater.Online.None, offer)
+        updater.checkIfOld()
+        Thread.sleep(300)
+        assertEquals(emptyList<String>(), asked)
+        assertFalse("gemerkt", Prefs(fake.context, FlipCrypto).autoUpdate)
+        fake.library.prefs.clear()
+        assertFalse("auch nach dem Abmelden", Prefs(fake.context, FlipCrypto).autoUpdate)
+
+        updater.check()
+        assertTrue("von Hand geht es weiter", offer is Updater.Online.Available)
+        assertEquals(1, asked.size)
+        updater.setAuto(true)
+        wait("eingeschaltet sucht es gleich") { asked.size == 2 }
+    }
+
+    @Test fun amAnfangAnUndAlterSchluesselWeg() {
+        val store = fake.context.getSharedPreferences("lumen", 0)
+        store.edit().clear().putString("updateToken", "alt").commit()
+        assertTrue(Prefs(fake.context, FlipCrypto).autoUpdate)
+        assertFalse(store.contains("updateToken"))
     }
 
     @Test fun gleicheVersionIstKeinUpdate() = runBlocking {
         fake.release = fakeApk(5)
-        updater.connect(GOOD)
+        updater.check()
         assertEquals(Updater.Online.Current, offer)
-    }
-
-    @Test fun nurSchluesselFuerDiesesRepo() {
-        assertTrue("darf zu viel" in refused("ghp_alterSchluessel1234567890"))
-        assertTrue("kein Schlüssel" in refused("irgendwas"))
-        assertTrue("ungültig oder abgelaufen" in refused("github_pat_abgelaufen99"))
-        assertTrue("nicht lesen" in refused("github_pat_fremdesRepo1"))
-        assertNull("nichts davon wird gespeichert", fake.library.prefs.updateToken)
     }
 
     /** Auch wer das Repo uebernimmt, kann nichts unterschieben. */
@@ -76,7 +87,7 @@ class ReleasesTest {
         suspend fun load(file: ByteArray, sum: String? = null): String {
             fake.release = file
             fake.releaseSum = sum
-            if (fake.library.prefs.updateToken == null) updater.connect(GOOD) else updater.check()
+            updater.check()
             updater.download()
             assertTrue("${updater.state.value}", updater.state.value is Updater.State.Waiting)
             assertFalse(File(fake.context.cacheDir, "update/scart.apk").exists())
@@ -92,7 +103,7 @@ class ReleasesTest {
     }
 
     @Test fun leeresRepoUndKillSwitch() = runBlocking {
-        updater.connect(GOOD)
+        updater.check()
         assertTrue("noch keine Version" in (offer as Updater.Online.Failed).message)
         fake.release = fakeApk(6)
         fake.guard.setRequired(true)
@@ -107,30 +118,27 @@ class ReleasesTest {
 }
 
 class ReleasesScreenTest : UiBase() {
-    private val phone = OkHttpClient()
     private fun shown(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
-    @Test fun zugangPerHandyUndLaden() {
+    @Test fun vonHandSuchenLadenUndSchalter() {
         runBlocking { fake.connected() }
-        fake.release = fakeApk(6)
+        fake.release = fakeApk(5)
         app.switch(Screen.Settings)
         show()
         until("Einstellungen") { focused == "Jetzt aktualisieren" }
         press(RIGHT, RIGHT, RIGHT, RIGHT, OK)
-        until("Update-Seite") { focused == "Abbrechen" }
+        until("Update-Seite") { focused == "Nach Updates sehen" && shown("Automatische Updates sind aus") }
+        assertTrue("abgeschaltet fragt auch die Seite nicht", fake.requests.toList().none { "github" in it })
         press(RIGHT)
-        assertEquals("Automatisch von GitHub", focused)
+        assertEquals("Automatisch suchen: aus", focused)
         press(OK)
-        until("QR-Code") { shown("Updates von GitHub") && focused == "Abbrechen" }
-        shot("36-github-handy")
-        val pairing = fake.updater.pairing!!
-        val page = phone.newCall(Request.Builder().url(pairing.address!!).build()).execute().use { it.body.string() }
-        assertTrue("Verschluesselung eingesetzt", "function seal" in page && "/*KRYPTO*/" !in page && "&quot;scart&quot;" in page)
-        fun post(token: String) = phone.newCall(
-            Request.Builder().url(pairing.address + "send").post(sealLikePhone(pairing.code, token).toRequestBody()).build(),
-        ).execute().use { it.code }
-        assertEquals(422, post("github_pat_abgelaufen99"))
-        assertEquals(200, post(GOOD))
+        until("eingeschaltet, Fokus bleibt") { focused == "Automatisch suchen: an" && shown("Scart ist aktuell") }
+        shot("36-github-an")
+        press(OK)
+        until("wieder aus") { focused == "Automatisch suchen: aus" && shown("Automatische Updates sind aus") }
+
+        fake.release = fakeApk(6)
+        press(LEFT, OK)
         until("Angebot") { shown("Version 1.6 ist da") && focused == "Jetzt laden" }
         shot("37-github-neu")
         press(OK)

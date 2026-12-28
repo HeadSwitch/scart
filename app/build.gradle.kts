@@ -35,6 +35,8 @@ android {
         includeInApk = false
         includeInBundle = false
     }
+    // Werkzeuge fuer Geraete mit Root, liegen dem WireGuard-Baustein bei. Scart benutzt nur libwg-go.so.
+    packaging { jniLibs { excludes += listOf("**/libwg.so", "**/libwg-quick.so") } }
     buildFeatures { compose = true }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true

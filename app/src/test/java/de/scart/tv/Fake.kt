@@ -105,7 +105,10 @@ fun readFakeApk(bytes: ByteArray): Apk? = String(bytes).split(";").takeIf { it.s
     ?.let { (app, code, signer) -> Apk(app, code.toLong(), "1.$code", setOf(signer).filter { it.isNotEmpty() }.toSet()) }
 
 /** Spielt Xtream-Server, TMDB und Bildserver in einem. */
-class Fake : AutoCloseable {
+class Fake(
+    /** Aus, damit nicht in jedem Test nebenbei nach Updates gefragt wird. */
+    autoUpdate: Boolean = false,
+) : AutoCloseable {
     val movies = mutableListOf(
         FakeMovie(1, "DE - Metropolis (1927)", 1, 8.1, 19), FakeMovie(2, "DE - Nosferatu (1922)", 2, 7.7, 653),
         FakeMovie(3, "|DE| Der General (1926) [HD]", 3, 8.0), FakeMovie(4, "DE - Das Cabinet des Dr. Caligari (1920)", 2, 7.9),
@@ -163,6 +166,7 @@ class Fake : AutoCloseable {
     val library = Library(
         context, db, http, Prefs(context, FlipCrypto), scope, { Tmdb(http, it, server.url("/tmdb/3/"), "$base/tmdbimg/") }, { time += 10; time }, "$base/ip", davAuth, watch, { InetAddress.getByName("127.0.0.1") },
     )
+    init { library.prefs.autoUpdate = autoUpdate }
     var vpnApps = listOf(VpnApp("vpn.beispiel", "Beispiel VPN", Intent("beispiel")))
     val vpn = Vpn(library.prefs, guard, engine, scope, { vpnApps }, { InetAddress.getByName("127.0.0.1") })
 
@@ -197,7 +201,7 @@ class Fake : AutoCloseable {
             path == "/player_api.php" -> xtream(r)
             path == "/ip" -> json(JSONObject("""{"IP":"203.0.113.7","Country":"CH","ISP":"${if (english) "Example network" else "Beispielnetz"}","Lat":47.37,"Long":8.54}"""))
             path.startsWith("/tmdb/3/") -> tmdb(path.removePrefix("/tmdb/3/"), r)
-            path.startsWith("/github/repos/HeadSwitch/scart") -> github(path.substringAfter("HeadSwitch/scart"), r)
+            path.startsWith("/github/HeadSwitch/scart/app/") -> github(path.substringAfter("scart/app/"))
             path == "/liste.m3u" -> m3u?.let { MockResponse(body = it) } ?: MockResponse(code = 404)
             path == "/epg.xml.gz" -> epg?.let { MockResponse.Builder().body(Buffer().write(it)).build() } ?: MockResponse(code = 404)
             path.startsWith("/movie/") -> redirect?.let { MockResponse.Builder().code(302).addHeader("Location", it).build() } ?: MockResponse(code = 404)
@@ -214,18 +218,13 @@ class Fake : AutoCloseable {
     var release: ByteArray? = null
     var releaseSum: String? = null
 
-    private fun github(path: String, r: RecordedRequest): MockResponse {
-        if (r.headers["Authorization"] == "Bearer github_pat_fremdesRepo1") return MockResponse(code = 404)
-        if (r.headers["Authorization"] != "Bearer github_pat_nurLesen123") return MockResponse(code = 401)
-        val file = release
-        if (path.isEmpty()) return json(JSONObject("{}"))
-        // Die App liegt nur im Zweig app, nicht beim Code.
-        if (file == null || r.url.queryParameter("ref") != "app") return MockResponse(code = 404)
+    private fun github(name: String): MockResponse {
+        val file = release ?: return MockResponse(code = 404)
         val code = readFakeApk(file)?.code ?: 9
-        return when (path) {
-            "/contents/latest.json" ->
+        return when (name) {
+            "latest.json" ->
                 json(JSONObject().put("code", code).put("name", "1.$code").put("size", file.size).put("sha256", releaseSum ?: sha256(file)))
-            "/contents/scart.apk" -> MockResponse.Builder().body(Buffer().write(file)).build()
+            "scart.apk" -> MockResponse.Builder().body(Buffer().write(file)).build()
             else -> MockResponse(code = 404)
         }
     }

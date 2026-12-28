@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Logo fuer Fire TV</title>
+<style>body { margin: 0; background: #14181d; color: #dfe3e8; font: 500 17px Roboto, "Segoe UI", sans-serif; padding: 26px 30px } h2 { font-size: 19px; margin: 0 0 12px } section { margin-bottom: 30px } .row { display: flex; gap: 16px; align-items: center } canvas { border-radius: 8px } .fake { width: 200px; height: 112px; border-radius: 8px } .focus { outline: 3px solid #fff; outline-offset: 3px }</style>
+<p id="state">Kachel und Symbol fuer den Startbildschirm von Fire TV (app/src/main/res/drawable-xxxhdpi).</p><button onclick="save()">Speichern</button>
+<div id="all"></div>
+<script>
+const INK = '#0b0b0c', PAPER = '#f4f4f5'
+const MARK = [new Path2D('M76,66h-18a12,12 0,0 0,0 24h6a12,12 0,0 1,0 24h-18M126,66h-10a24,24 0,0 0,0 48h10M196,118.5v-52.5h16a13,13 0,0 1,0 26h-16M238,66h36M256,66v52.5'),
+  new Path2D('M137,118.5L155.5,61.5h9L183,118.5h-9.6l-4.2,-13h-18.4l-4.2,13zM153.7,96.5h12.6L160,77.2zM206,94h10.5L233,118.5h-10.5z')]
+const S = new Path2D('M76,66h-18a12,12 0,0 0,0 24h6a12,12 0,0 1,0 24h-18')
+function sheet(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.fillStyle = INK; g.fillRect(0, 0, w, h); return [c, g] }
+/** Schriftzug, Mitte bei x, y, [w] breit. */
+function word(g, x, y, w, color = PAPER) { const k = w / 232.5; g.save(); g.translate(x - 157.75 * k, y - 90 * k); g.scale(k, k); g.strokeStyle = g.fillStyle = color; g.lineWidth = 9; g.stroke(MARK[0]); g.fill(MARK[1], 'evenodd'); g.restore() }
+/** Weicher Lichtfleck. */
+function light(g, x, y, r, color, squash = 1) { g.save(); g.translate(x, y); g.scale(1, squash); const l = g.createRadialGradient(0, 0, 0, 0, 0, r); for (let i = 0; i <= 10; i++) { const t = i / 10; l.addColorStop(t, `rgb(${color} / ${((1 - t) ** 2 * (1 + 2 * t)).toFixed(3)})`) } g.fillStyle = l; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore() }
+/** Feines Rauschen gegen Streifen in den Verlaeufen. */
+function grain(c, g) { const d = g.getImageData(0, 0, c.width, c.height), p = d.data; let s = 7; for (let i = 0; i < p.length; i += 4) { s = s * 16807 % 2147483647; const n = (s / 2147483647 - .5) * 5; p[i] += n; p[i + 1] += n; p[i + 2] += n } g.putImageData(d, 0, 0) }
+const designs = {
+  // Der Fernseher geht im dunklen Raum an: Licht von unten, wie auf der Webseite.
+  licht: {
+    name: 'Scart',
+    banner(w, h) { const [c, g] = sheet(w, h); light(g, w * .2, h * 1.12, w * .56, '214 122 58', .74); light(g, w * .82, h * 1.12, w * .6, '30 128 150', .78); light(g, w * .5, h * 1.2, w * .4, '250 226 190', .62); word(g, w / 2, h * .47, w * .66); grain(c, g); return c },
+    icon(w) { const [c, g] = sheet(w, w); light(g, w * .1, w * 1.06, w * .82, '214 122 58'); light(g, w * .95, w * 1.04, w * .86, '30 128 150'); light(g, w * .5, w * 1.12, w * .5, '250 226 190'); const k = w * .0092; g.save(); g.translate(w / 2 - 61 * k, w * .49 - 90 * k); g.scale(k, k); g.strokeStyle = PAPER; g.lineWidth = 10; g.stroke(S); g.restore(); grain(c, g); return c },
+  },
+}
+// Zum Vergleichen: gross, und klein in einer Reihe zwischen anderen Kacheln.
+const show = c => { all.lastChild.lastChild.append(c); return c }, small = (c, w, h) => { const [k, g] = sheet(w * 2, h * 2); g.drawImage(c, 0, 0, w * 2, h * 2); k.style.width = w + 'px'; k.style.height = h + 'px'; return k }
+const section = t => { const s = document.createElement('section'); s.innerHTML = `<h2>${t}</h2><div class="row"></div>`; all.append(s) }
+for (const n in designs) {
+  const d = designs[n], b = d.banner(1280, 720), i = d.icon(512)
+  section(d.name)
+  show(small(b, 400, 225)); show(small(i, 150, 150)); show(small(i, 64, 64))
+  for (const [k, col] of [['a', '#7a1f2b'], ['b', null], ['c', '#1f4a7a']]) { if (col) { const f = document.createElement('div'); f.className = 'fake'; f.style.background = col; show(f) } else show(small(b, 200, 112)).classList.add('focus') }
+}
+async function save() {
+  const d = designs.licht, put = async (c, name) => {
+    const a = await fetch(`/app/src/main/res/drawable-xxxhdpi/${name}.webp`, { method: 'PUT', body: await new Promise(r => c.toBlob(r, 'image/webp', .95)) })
+    if (!a.ok) throw Error(name + ' ' + a.status)
+  }
+  await put(d.banner(1280, 720), 'banner'); await put(d.icon(432), 'icon')
+  return state.textContent = 'gespeichert'
+}
+</script>

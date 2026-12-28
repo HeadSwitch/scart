@@ -50,6 +50,11 @@ class Prefs(context: Context, private val crypto: Crypto) {
     // Alter Name der App. Unter dem neuen waeren die gespeicherten Zugaenge nicht mehr zu finden.
     private val store = context.getSharedPreferences("lumen", Context.MODE_PRIVATE)
 
+    init {
+        // Bis 1.20 brauchten Updates einen Schluessel von GitHub. Er wird nicht mehr benutzt, also auch nicht aufgehoben.
+        if (store.contains("updateToken")) store.edit().remove("updateToken").apply()
+    }
+
     var account: Account?
         get() = secret("account")?.let { text ->
             val a = JSONArray(text)
@@ -101,10 +106,10 @@ class Prefs(context: Context, private val crypto: Crypto) {
         get() = store.getBoolean("vpnOn", false)
         set(v) = store.edit().putBoolean("vpnOn", v).apply()
 
-    /** Schluessel zum Lesen der fertigen App auf GitHub. Bleibt beim Abmelden, Updates soll es weiter geben. */
-    var updateToken: String?
-        get() = secret("updateToken")
-        set(v) = putSecret("updateToken", v)
+    /** Sucht Scart beim Start selbst nach Updates? Bleibt beim Abmelden, wie es ist. */
+    var autoUpdate: Boolean
+        get() = store.getBoolean("autoUpdate", true)
+        set(v) = store.edit().putBoolean("autoUpdate", v).apply()
 
     /** Links zur eigenen M3U-Liste und zu Programmdaten. Oft stehen darin Zugangsdaten. */
     var m3u: String?

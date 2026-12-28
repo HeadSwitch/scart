@@ -43,6 +43,11 @@ async function save() {
     if (!a.ok) throw Error(n + ' ' + a.status)
     sum += blob.size
   }
+  // Vorschaubild, wenn jemand den Link der Webseite teilt.
+  const og = document.createElement('canvas'), g = og.getContext('2d'); og.width = 1200; og.height = 630
+  g.fillStyle = INK; g.fillRect(0, 0, 1200, 630); g.imageSmoothingQuality = 'high'; g.drawImage(done.hero, 0, -18, 1200, 740)
+  const small = await new Promise(r => og.toBlob(r, 'image/jpeg', .86)), b = await fetch('/web/img/og.jpg', { method: 'PUT', body: small })
+  if (!b.ok) throw Error('og ' + b.status)
   return state.textContent = 'fertig, ' + Math.round(sum / 1024) + ' KB'
 }
 </script>

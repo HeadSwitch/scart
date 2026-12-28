@@ -11,7 +11,7 @@ Your login, history, favorites and PINs stay on your device. Scart sends no devi
 | Your own source (Xtream, M3U, EPG, WebDAV, TorBox) | While you use it | What you open there, and your IP address |
 | TMDB | Only if you enter your own key | Titles you focus on or open, daily trend requests and your IP address |
 | Proton | Only when you press **Check connection** | The IP address you are asking about |
-| GitHub | Only if you turn on automatic updates | That the device looks for updates, and its IP address |
+| GitHub | When Scart starts, at most every six hours, or when you press **Check for updates**. Turn it off under **Settings > Update** | That someone at your IP address looks for updates |
 
 With a VPN, all of them see the address of the VPN instead of yours.
 
