@@ -8,7 +8,6 @@
 const INK = '#0b0b0c', PAPER = '#f4f4f5'
 const MARK = [new Path2D('M76,66h-18a12,12 0,0 0,0 24h6a12,12 0,0 1,0 24h-18M126,66h-10a24,24 0,0 0,0 48h10M196,118.5v-52.5h16a13,13 0,0 1,0 26h-16M238,66h36M256,66v52.5'),
   new Path2D('M137,118.5L155.5,61.5h9L183,118.5h-9.6l-4.2,-13h-18.4l-4.2,13zM153.7,96.5h12.6L160,77.2zM206,94h10.5L233,118.5h-10.5z')]
-const S = new Path2D('M76,66h-18a12,12 0,0 0,0 24h6a12,12 0,0 1,0 24h-18')
 function sheet(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.fillStyle = INK; g.fillRect(0, 0, w, h); return [c, g] }
 /** Schriftzug, Mitte bei x, y, [w] breit. */
 function word(g, x, y, w, color = PAPER) { const k = w / 232.5; g.save(); g.translate(x - 157.75 * k, y - 90 * k); g.scale(k, k); g.strokeStyle = g.fillStyle = color; g.lineWidth = 9; g.stroke(MARK[0]); g.fill(MARK[1], 'evenodd'); g.restore() }
@@ -16,16 +15,21 @@ function word(g, x, y, w, color = PAPER) { const k = w / 232.5; g.save(); g.tran
 function light(g, x, y, r, color, squash = 1) { g.save(); g.translate(x, y); g.scale(1, squash); const l = g.createRadialGradient(0, 0, 0, 0, 0, r); for (let i = 0; i <= 10; i++) { const t = i / 10; l.addColorStop(t, `rgb(${color} / ${((1 - t) ** 2 * (1 + 2 * t)).toFixed(3)})`) } g.fillStyle = l; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore() }
 /** Feines Rauschen gegen Streifen in den Verlaeufen. */
 function grain(c, g) { const d = g.getImageData(0, 0, c.width, c.height), p = d.data; let s = 7; for (let i = 0; i < p.length; i += 4) { s = s * 16807 % 2147483647; const n = (s / 2147483647 - .5) * 5; p[i] += n; p[i + 1] += n; p[i + 2] += n } g.putImageData(d, 0, 0) }
+/** Der Umriss des Steckers, Mitte bei x, y. */
+function plug(g, x, y, w, h, line) { const c = h * .36; g.beginPath(); g.moveTo(x - w / 2, y - h / 2); g.lineTo(x + w / 2 - c, y - h / 2); g.lineTo(x + w / 2, y - h / 2 + c); g.lineTo(x + w / 2, y + h / 2); g.lineTo(x - w / 2, y + h / 2); g.closePath(); g.lineJoin = 'round'; g.lineWidth = line; g.strokeStyle = '#fff'; g.stroke() }
+
 const designs = {
-  // Der Fernseher geht im dunklen Raum an: Licht von unten, wie auf der Webseite.
   licht: {
     name: 'Scart',
-    banner(w, h) { const [c, g] = sheet(w, h); light(g, w * .2, h * 1.12, w * .56, '214 122 58', .74); light(g, w * .82, h * 1.12, w * .6, '30 128 150', .78); light(g, w * .5, h * 1.2, w * .4, '250 226 190', .62); word(g, w / 2, h * .47, w * .66); grain(c, g); return c },
-    icon(w) { const [c, g] = sheet(w, w); light(g, w * .1, w * 1.06, w * .82, '214 122 58'); light(g, w * .95, w * 1.04, w * .86, '30 128 150'); light(g, w * .5, w * 1.12, w * .5, '250 226 190'); const k = w * .0092; g.save(); g.translate(w / 2 - 61 * k, w * .49 - 90 * k); g.scale(k, k); g.strokeStyle = PAPER; g.lineWidth = 10; g.stroke(S); g.restore(); grain(c, g); return c },
+    // Breite Kachel fuer Android TV: der Stecker im Licht des Fernsehers, wie auf der Webseite.
+    banner(w, h) { const [c, g] = sheet(w, h); light(g, w * .2, h * 1.12, w * .56, '214 122 58', .74); light(g, w * .82, h * 1.12, w * .6, '30 128 150', .78); light(g, w * .5, h * 1.2, w * .4, '250 226 190', .62); grain(c, g); plug(g, w / 2, h / 2, w * .76, h * .6, w * .0085); word(g, w / 2, h / 2, w * .55, '#fff'); return c },
+    // Fire TV presst das Symbol jeder App von ausserhalb des Appstores in ein Quadrat vor grauem Grund. Durchsichtig gehoert das
+    // Grau zur Kachel, auf dem Stick so ausprobiert (28.12.2026). Ein breites Bild wird gestaucht.
+    icon(w) { const c = document.createElement('canvas'); c.width = c.height = w; const g = c.getContext('2d'); plug(g, w / 2, w / 2, w * .95, w * .5, w * .028); word(g, w / 2, w * .504, w * .7, '#fff'); return c },
   },
 }
 // Zum Vergleichen: gross, und klein in einer Reihe zwischen anderen Kacheln.
-const show = c => { all.lastChild.lastChild.append(c); return c }, small = (c, w, h) => { const [k, g] = sheet(w * 2, h * 2); g.drawImage(c, 0, 0, w * 2, h * 2); k.style.width = w + 'px'; k.style.height = h + 'px'; return k }
+const show = c => { all.lastChild.lastChild.append(c); return c }, small = (c, w, h) => { const [k, g] = sheet(w * 2, h * 2); g.fillStyle = '#5c5c5c'; g.fillRect(0, 0, w * 2, h * 2); g.drawImage(c, 0, 0, w * 2, h * 2); k.style.width = w + 'px'; k.style.height = h + 'px'; return k }
 const section = t => { const s = document.createElement('section'); s.innerHTML = `<h2>${t}</h2><div class="row"></div>`; all.append(s) }
 for (const n in designs) {
   const d = designs[n], b = d.banner(1280, 720), i = d.icon(512)
