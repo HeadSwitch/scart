@@ -43,6 +43,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -183,6 +184,8 @@ class Fake(
         val before = library.version.value
         library.connect(account)
         withTimeout(20_000) { library.version.first { it > before } }
+        // Der Abruf meldet sich fertig, kurz bevor er es ist. Bis dahin ginge ein neuer verloren.
+        withTimeoutOrNull(2_000) { scope.coroutineContext.job.children.forEach { it.join() } }
         return this
     }
 
