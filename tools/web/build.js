@@ -9,6 +9,10 @@ const APK = 'github.com/HeadSwitch/scart/raw/app/scart.apk'
 // Kurzcode fuer die App Downloader (aftv.news). Er zeigt auf APK, die Adresse darf sich deshalb nie aendern.
 const CODE = '9527707'
 
+// Kennung aus dem Inhalt: Browser merken sich Dateien zehn Minuten lang. Ohne sie traefe nach einer Aenderung die neue Seite
+// auf die alte Gestaltung. Nach jeder Aenderung an web/*.css oder web/*.js deshalb diese Datei neu laufen lassen.
+const stamp = file => file + '?v=' + require('crypto').createHash('sha256').update(fs.readFileSync(path.join(out, file), 'utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 10)
+
 const texts = {
   en: {
     title: 'Scart, the calm free player for Fire TV',
@@ -287,10 +291,10 @@ const page = (l, t) => {
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="${up}icon.svg" type="image/svg+xml">
 <link rel="preload" href="${up}fonts/roboto-medium.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="${up}style.css">
-<link rel="stylesheet" href="${up}tv.css">
+<link rel="stylesheet" href="${up}${stamp('style.css')}">
+<link rel="stylesheet" href="${up}${stamp('tv.css')}">
 <script type="application/json" id="data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
-${['skins', 'land', 'globe', 'tv', 'site'].map(s => `<script src="${up}${s}.js" defer></script>`).join('\n')}
+${['skins', 'land', 'globe', 'tv', 'site'].map(s => `<script src="${up}${stamp(s + '.js')}" defer></script>`).join('\n')}
 </head>
 <body>
 <a class="skip" href="#content">${t.skip}</a>
@@ -362,11 +366,6 @@ ${['skins', 'land', 'globe', 'tv', 'site'].map(s => `<script src="${up}${s}.js" 
 `
 }
 
-for (const l in texts) {
-  const file = path.join(out, l === 'de' ? 'de/index.html' : 'index.html')
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, page(l, texts[l]))
-}
 // Das grobe Raster der Landkarte, dasselbe wie in der App.
 const land = fs.readFileSync(path.resolve(__dirname, '../../app/src/main/res/raw/land.bin')).subarray(0, 1500)
 fs.writeFileSync(path.join(out, 'land.js'), `// Erzeugt von tools/web/build.js aus Natural Earth, gemeinfrei.\nconst LAND = '${land.toString('base64')}'\n`)
@@ -374,3 +373,10 @@ fs.writeFileSync(path.join(out, 'land.js'), `// Erzeugt von tools/web/build.js a
 const glow = (id, x, y, r, c) => `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${x}" cy="${y}" r="${r}"><stop stop-color="${c}"/><stop offset=".5" stop-color="${c}" stop-opacity=".5"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`
 const lit = id => `<rect width="64" height="64" rx="14" fill="url(#${id})"/>`
 fs.writeFileSync(path.join(out, 'icon.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs>${glow('a', 6, 68, 52, '#d67a3a')}${glow('b', 61, 67, 54, '#1e8096')}${glow('c', 32, 72, 31, '#fae2be')}</defs><rect width="64" height="64" rx="14" fill="#0b0b0c"/>${lit('a')}${lit('b')}${lit('c')}<path fill="none" stroke="#f4f4f5" stroke-width="7" d="M46,14h-18a9,9 0,0 0,0 18h8a9,9 0,0 1,0 18h-18"/></svg>\n`)
+
+// Zuletzt die Seiten: Ihre Kennungen gehoeren zu den fertigen Dateien.
+for (const l in texts) {
+  const file = path.join(out, l === 'de' ? 'de/index.html' : 'index.html')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, page(l, texts[l]))
+}
