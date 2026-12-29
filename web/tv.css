@@ -26,8 +26,8 @@
 .motif { pointer-events: none }
 
 /* Ansichten wechseln zusammen: Die alte geht, waehrend die neue kommt. */
-.screen { opacity: 0; visibility: hidden; transition: opacity 160ms var(--ease-out), visibility 160ms }
-.screen.on { opacity: 1; visibility: visible; transition-duration: 240ms }
+.screen { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 160ms var(--ease-out), visibility 160ms }
+.screen.on { opacity: 1; visibility: visible; pointer-events: auto; transition-duration: 240ms }
 
 .glass .title { font-size: calc(var(--u) * 37); font-weight: 700; line-height: 1.1; letter-spacing: -.015em }
 .glass .meta { font-weight: 500; font-size: calc(var(--u) * 13); color: var(--soft); white-space: pre-wrap }
@@ -128,7 +128,7 @@
 .buttons { display: flex; align-items: center; gap: calc(var(--u) * 10) }
 .buttons b { display: flex; align-items: center; gap: calc(var(--u) * 10); height: calc(var(--u) * 38); padding: 0 calc(var(--u) * 17); border-radius: 99px; background: rgb(255 255 255 / .13); white-space: pre; transition: transform 140ms var(--ease-out) }
 .buttons b[hidden] { display: none }
-.buttons b.set { background: rgb(255 255 255 / .26) }
+.buttons b.chosen { background: rgb(255 255 255 / .26) }
 .buttons b.at { background: var(--accent); color: var(--ink) }
 .glass .down { transform: scale(.96) }
 .buttons .i { width: calc(var(--u) * 16); height: calc(var(--u) * 16) }
@@ -204,7 +204,7 @@
 .skin.at .mini { box-shadow: 0 0 0 calc(var(--u) * 2) var(--accent) }
 .skin p { display: flex; align-items: center; gap: calc(var(--u) * 6); font-weight: 500; margin-top: calc(var(--u) * 12) }
 .skin .i { display: none; width: calc(var(--u) * 13); height: calc(var(--u) * 13); color: var(--accent) }
-.skin.set .i { display: block }
+.skin.chosen .i { display: block }
 .look .buttons { position: absolute; left: calc(var(--u) * 92); top: calc(var(--u) * 366) }
 .look .buttons small { margin-left: calc(var(--u) * 6); font-size: calc(var(--u) * 13) }
 

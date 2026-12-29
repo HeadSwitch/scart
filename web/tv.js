@@ -148,7 +148,7 @@ const TV = (() => {
   /** Aus dem Menue zurueck dorthin, wo man in der Ansicht war. */
   function inside(how) {
     const s = screens[state.screen], old = [...$$('[data-key]:not(.side-bar *)', s)].filter(e => e.offsetParent)
-    focus(old.find(e => e.dataset.key === spot[state.screen]) || old[0], how)
+    focus(old.find(e => e.dataset.key === spot[state.screen]) || old[0], { auto: true, ...how })
   }
   /** In der Suche liegen Tastatur und Treffer nebeneinander: Es geht zum Naechsten in dieser Richtung. */
   function roam(now, name, how) {
@@ -203,7 +203,7 @@ const TV = (() => {
   const heart = () => $('[data-key=heart]', screens.detail).classList.toggle('full', state.favorites.has(state.film))
   function watched() {
     const b = $('[data-key=seen]', screens.detail), on = state.seen.has(state.film)
-    b.classList.toggle('set', on); $('span', b).textContent = on ? T.seen : T.unseen
+    b.classList.toggle('chosen', on); $('span', b).textContent = on ? T.seen : T.unseen
   }
 
   // ---- Player
@@ -331,7 +331,7 @@ const TV = (() => {
     if (picked) state.picked = true
     const real = name === 'Auto' ? Skins.season() : name
     if (root.dataset.skin !== real) { root.dataset.skin = real; paint(); run() }
-    $$('.skin', screens.look).forEach(e => e.classList.toggle('set', e.dataset.skin === name))
+    $$('.skin', screens.look).forEach(e => e.classList.toggle('chosen', e.dataset.skin === name))
     tell()
   }
 
@@ -430,7 +430,7 @@ const TV = (() => {
     if (state.screen === 'player') wake()
     const el = target(e), bar = e.target.closest('.side-bar')
     if (bar) { if (settled) return } else { settled = false; if (open()) return inside({ still: true }) }
-    if (el && !el.classList.contains('at') && state.screen !== 'look') focus(el, { still: true, slow: true })
+    if (el && !el.classList.contains('at') && (bar || state.screen !== 'look')) focus(el, { still: true, slow: true })
   })
   glass.addEventListener('click', e => {
     if (state.screen === 'guide') {
