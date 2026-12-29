@@ -14,9 +14,10 @@ A free player for your Fire TV. No ads, no [tracking](docs/privacy.md), no accou
 
 <table>
 <tr><td width="28%"><b>Keep watching</b></td><td>Every movie and episode goes on at the same second. The next episode follows by itself.</td></tr>
-<tr><td><b>TV guide</b></td><td>What is on now and later, up to 36 hours ahead if your source offers it.</td></tr>
+<tr><td><b>TV guide</b></td><td>What is on now and later, up to 36 hours ahead if your source offers it. Missed something? Play past programs if your provider keeps them.</td></tr>
 <tr><td><b>Search</b></td><td>Movies, shows and channels at once. Type, or say the title into your phone.</td></tr>
-<tr><td><b>Your own files</b></td><td>Connect Real-Debrid, TorBox or any WebDAV storage. Real-Debrid gets its own place in the menu.</td></tr>
+<tr><td><b>Your own files</b></td><td>Connect Real-Debrid, AllDebrid, Premiumize, TorBox or any WebDAV storage. Debrid accounts get their own place in the menu.</td></tr>
+<tr><td><b>Sleep timer</b></td><td>Stops after 15 to 90 minutes, or after the current episode.</td></tr>
 <tr><td><b>Profiles</b></td><td>Everyone keeps their own favorites and history. Kids only see what you allow.</td></tr>
 <tr><td><b>VPN</b></td><td>Bring your own. With the kill switch on, Scart stops if the VPN drops.</td></tr>
 <tr><td><b>Four seasons</b></td><td>Scart changes its look with the year, if you like.</td></tr>
