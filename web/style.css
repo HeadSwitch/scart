@@ -79,9 +79,9 @@ main > section { padding: clamp(88px, 11vw, 176px) var(--edge) 0 }
 .words-top p { margin-top: 1.25rem; font-size: 1.125rem; max-width: 30rem }
 .plug { width: 100%; height: auto; fill: none; stroke: var(--dim); stroke-width: 1.5; stroke-linejoin: round }
 .plug path:first-child { stroke: var(--paper); stroke-width: 2 }
-.four { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px }
-.four > div { border-top: 1px solid var(--line); padding-top: 16px }
-.four dd { margin-top: 4px }
+.inputs { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 28px }
+.inputs > div { border-top: 1px solid var(--line); padding-top: 16px }
+.inputs dd { margin-top: 4px }
 .more { display: grid; grid-template-columns: 1fr 2fr; gap: 28px clamp(36px, 5vw, 96px) }
 .lines > div { display: grid; grid-template-columns: 1fr 2fr; gap: 4px 28px; border-top: 1px solid var(--line); padding: 16px 0 }
 .lines dt { line-height: 1.55; font-size: 1.0625rem }
@@ -124,7 +124,9 @@ footer p { max-width: 46rem }
   .chapter:first-child { min-height: 58svh; justify-content: flex-start }
   .chapter p { margin-top: 1rem }
   .sources, .more { grid-template-columns: 1fr }
-  .four { grid-template-columns: 1fr 1fr }
+  .inputs { grid-template-columns: 1fr 1fr }
+  /* Bei ungerader Zahl nimmt der letzte Eintrag die ganze Zeile, sonst bliebe daneben ein Loch. */
+  .inputs > :last-child:nth-child(odd) { grid-column: 1 / -1 }
   .lines > div { grid-template-columns: 1fr }
   li { grid-template-columns: 2rem 1fr }
   li > :last-child { grid-column: 2 }
@@ -133,7 +135,7 @@ footer p { max-width: 46rem }
 /* Neben den Tasten ist zu wenig Platz fuer den Hinweis: dann stehen sie allein in der Mitte. */
 @container (min-width: 361px) and (max-width: 560px) { .under p { max-width: 8rem; line-height: 1.35 } .remote button { width: 38px } }
 @container (max-width: 330px) { .under { justify-content: center } .under p { display: none } }
-@media (max-width: 520px) { .four { grid-template-columns: 1fr } .under p { max-width: 8rem; line-height: 1.35 } .remote button { width: 38px } }
+@media (max-width: 520px) { .inputs { grid-template-columns: 1fr } .under p { max-width: 8rem; line-height: 1.35 } .remote button { width: 38px } }
 @media (max-width: 360px) { .under { justify-content: center } .under p { display: none } }
 @media (max-height: 640px) and (min-width: 900px) { .room { padding-top: 48px } .set { width: min(100%, (100svh - 150px) * 16 / 9) } .under { margin-top: 17px } .chapter { padding: 60px 0 } .bar { padding-block: 10px } }
 @media (prefers-reduced-motion: reduce) {

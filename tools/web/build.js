@@ -27,7 +27,7 @@ const texts = {
     ],
     skins: { Standard: 'Standard', Spring: 'Spring', Summer: 'Summer', Autumn: 'Autumn', Winter: 'Winter', Auto: 'Automatic' }, skinsLabel: 'Look',
     sources: ['Scart comes empty. You plug in what you have.', 'The name comes from the SCART plug, once the one cable that connected everything to the TV.'],
-    sourceList: [['Xtream login', 'Movies, shows and live channels from your provider'], ['M3U list', 'With a TV guide if you have an EPG link'], ['WebDAV', 'Your own files from a server or cloud storage'], ['TorBox', 'Your own library, neatly sorted']],
+    sourceList: [['Xtream login', 'Movies, shows and live channels from your provider'], ['M3U list', 'With a TV guide if you have an EPG link'], ['TorBox', 'Your own library, neatly sorted'], ['Real-Debrid', 'What is in your account, in its own section'], ['WebDAV', 'Your own files from a server or cloud storage']],
     plug: 'Line drawing of a SCART plug with its two rows of ten contacts',
     more: 'Also in there',
     moreList: [['Search', 'Finds movies, shows and channels at once. You can also say the title into your phone'], ['Daily top 10', 'Only what you can actually watch. Needs a free TMDB key'], ['Versions', 'Several copies of a movie? You choose which one plays'], ['Smooth picture', 'Your TV switches to the frame rate of the movie'], ['Privacy', 'No statistics, no crash reports, no device ID'], ['Updates', 'Scart tells you when there is a new version']],
@@ -89,7 +89,7 @@ const texts = {
     ],
     skins: { Standard: 'Standard', Spring: 'Frühling', Summer: 'Sommer', Autumn: 'Herbst', Winter: 'Winter', Auto: 'Automatisch' }, skinsLabel: 'Aussehen',
     sources: ['Scart kommt leer. Du steckst an, was du hast.', 'Der Name kommt vom SCART-Stecker, früher das eine Kabel, das alles mit dem Fernseher verband.'],
-    sourceList: [['Xtream-Login', 'Filme, Serien und Sender von deinem Anbieter'], ['M3U-Liste', 'Mit TV-Guide, wenn du einen EPG-Link hast'], ['WebDAV', 'Deine eigenen Dateien von Server oder Cloud-Speicher'], ['TorBox', 'Deine eigene Bibliothek, sauber sortiert']],
+    sourceList: [['Xtream-Login', 'Filme, Serien und Sender von deinem Anbieter'], ['M3U-Liste', 'Mit TV-Guide, wenn du einen EPG-Link hast'], ['TorBox', 'Deine eigene Bibliothek, sauber sortiert'], ['Real-Debrid', 'Was in deinem Konto liegt, in einem eigenen Bereich'], ['WebDAV', 'Deine eigenen Dateien von Server oder Cloud-Speicher']],
     plug: 'Strichzeichnung eines SCART-Steckers mit zwei Reihen zu je zehn Kontakten',
     more: 'Auch mit drin',
     moreList: [['Suche', 'Findet Filme, Serien und Sender auf einmal. Den Titel kannst du auch ins Handy sprechen'], ['Top 10 des Tages', 'Nur, was du auch schauen kannst. Braucht einen kostenlosen TMDB-Schlüssel'], ['Fassungen', 'Ein Film ist mehrfach da? Du wählst, welche läuft'], ['Ruhiges Bild', 'Dein Fernseher stellt sich auf die Bildrate des Films ein'], ['Datenschutz', 'Keine Statistik, keine Absturzberichte, keine Gerätekennung'], ['Updates', 'Scart sagt dir, wenn es eine neue Version gibt']],
@@ -274,7 +274,7 @@ ${['skins', 'land', 'globe', 'tv', 'site'].map(s => `<script src="${up}${s}.js" 
 <section class="sources" id="sources">
   <div class="words-top"><h2>${t.sources[0].replace('. ', '.<br>')}</h2><p>${t.sources[1]}</p></div>
   ${plug(t.plug)}
-  <dl class="four">${t.sourceList.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
+  <dl class="inputs">${t.sourceList.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
 </section>
 
 <section class="more">
