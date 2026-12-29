@@ -189,24 +189,32 @@ class Prefs(context: Context, private val crypto: Crypto) {
         get() = store.getBoolean("matchRate", true)
         set(v) = store.edit().putBoolean("matchRate", v).apply()
 
-    /** Bereich "Eigene Medien". Aus, bis der Nutzer ihn einschaltet. */
-    var ownOn: Boolean
-        get() = store.getBoolean("ownOn", false)
-        set(v) = store.edit().putBoolean("ownOn", v).apply()
+    /** Was zu einem eigenen Speicher gespeichert ist. Sein Bereich ist aus, bis der Nutzer ihn einschaltet. */
+    inner class Saved(private val onKey: String, private val syncKey: String, private val accountKey: String) {
+        var on: Boolean
+            get() = store.getBoolean(onKey, false)
+            set(v) = store.edit().putBoolean(onKey, v).apply()
 
-    var ownSync: Long
-        get() = store.getLong("ownSync", 0)
-        set(v) = store.edit().putLong("ownSync", v).apply()
+        var sync: Long
+            get() = store.getLong(syncKey, 0)
+            set(v) = store.edit().putLong(syncKey, v).apply()
 
-    var dav: DavAccount?
-        get() = secret("dav")?.let { text ->
-            val a = JSONArray(text)
-            DavAccount.parse(a.getString(0), a.getString(1), a.getString(2))
-        }
-        set(v) = putSecret("dav", v?.let { JSONArray(listOf(it.base.toString(), it.user, it.pass)).toString() })
+        var account: DavAccount?
+            get() = secret(accountKey)?.let { text ->
+                val a = JSONArray(text)
+                DavAccount.parse(a.getString(0), a.getString(1), a.getString(2))
+            }
+            set(v) = putSecret(accountKey, v?.let { JSONArray(listOf(it.base.toString(), it.user, it.pass)).toString() })
+    }
+
+    fun storage(which: Storage) = when (which) {
+        Storage.Own -> Saved("ownOn", "ownSync", "dav")
+        Storage.Debrid -> Saved("debridOn", "debridSync", "debrid")
+    }
 
     /** Abmelden. VPN und Kill-Switch bleiben, sonst waere die naechste Anmeldung ungeschuetzt. */
-    fun clear() = store.edit().remove("account").remove("sourceIp").remove("tmdb").remove("lastSync").remove("live").remove("format").remove("dav").remove("ownOn").remove("ownSync").remove("expires")
+    fun clear() = store.edit().remove("account").remove("sourceIp").remove("tmdb").remove("lastSync").remove("live").remove("format").remove("expires")
+        .remove("dav").remove("ownOn").remove("ownSync").remove("debrid").remove("debridOn").remove("debridSync")
         .remove("m3u").remove("epg").remove("epgOffer").remove("listKey").remove("listFormat").remove("listSync").remove("guideSync").apply()
 
     /** Ist der Schluessel weg oder der Eintrag beschaedigt, gilt das Geraet als nicht eingerichtet. */

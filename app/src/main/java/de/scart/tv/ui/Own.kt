@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,40 +38,60 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.scart.tv.R
 import de.scart.tv.data.DavAccount
-import de.scart.tv.data.OWN_MOVIE
-import de.scart.tv.data.OWN_SERIES
+import de.scart.tv.data.OwnMedia
 import de.scart.tv.data.SourceException
+import de.scart.tv.data.Storage
 import de.scart.tv.data.SyncState
+import de.scart.tv.msg
 import de.scart.tv.tr
 import kotlinx.coroutines.launch
 
-/** Filme und Serien aus dem eigenen Speicher. */
+/** Was sich als eigener Speicher verbinden laesst. Ohne [address] gibt der Nutzer sie selbst an. */
+enum class Service(
+    val label: String, val storage: Storage, val icon: ImageVector, private val address: String?,
+    private val user: Int, private val pass: Int, private val missing: Int,
+) {
+    TorBox("TorBox", Storage.Own, Icons.Folder, DavAccount.TORBOX, R.string.own_mail, R.string.password, R.string.own_missing_login),
+    Debrid("Real-Debrid", Storage.Debrid, Icons.Cloud, DavAccount.DEBRID, R.string.username, R.string.debrid_pass, R.string.debrid_missing),
+    WebDav("WebDAV", Storage.Own, Icons.Folder, null, R.string.username, R.string.password, R.string.own_missing_address);
+
+    /** Fester Dienst: Adresse bekannt, Anmeldung Pflicht. */
+    val fixed get() = address != null
+    val userLabel get() = tr(user)
+    val passLabel get() = tr(pass)
+    val help get() = tr(if (this == Debrid) R.string.debrid_help else R.string.own_names)
+
+    fun account(server: String, user: String, pass: String): DavAccount {
+        val account = DavAccount.parse(address ?: server, user, pass)
+        if (account == null || fixed && (account.user.isEmpty() || account.pass.isEmpty())) throw SourceException(msg(missing))
+        return account
+    }
+}
+
+/** Filme und Serien aus einem eigenen Speicher. */
 @Composable
-fun OwnScreen(app: Ui) {
+fun OwnScreen(app: Ui, own: OwnMedia) {
     val lib = app.library
-    val version by lib.own.version.collectAsState()
-    LaunchedEffect(Unit) { lib.own.refreshIfOld() }
-    ShelfScreen(app, version, tr(R.string.own_empty), version, lib.own.sync) {
-        listOf(OWN_MOVIE to tr(R.string.own_movies), OWN_SERIES to tr(R.string.own_series)).mapNotNull { (kind, name) ->
+    val debrid = own.storage == Storage.Debrid
+    val version by own.version.collectAsState()
+    LaunchedEffect(Unit) { own.refreshIfOld() }
+    ShelfScreen(app, version, tr(if (debrid) R.string.debrid_empty else R.string.own_empty), version, own.sync) {
+        listOf(
+            own.storage.movie to tr(if (debrid) R.string.movies else R.string.own_movies),
+            own.storage.series to tr(if (debrid) R.string.series else R.string.own_series),
+        ).mapNotNull { (kind, name) ->
             val first = lib.dao.newest(kind, ROW_SIZE, 0)
             if (first.isEmpty()) null else Shelf("own$kind", name, false, Screen.Grid(kind, null, name)) { first.map { Card(it) } }
         }
     }
 }
 
-private enum class Service { TorBox, Other }
-
-/** Hier wird der Bereich bewusst eingeschaltet und der Speicher verbunden. */
+/** Hier werden die Bereiche bewusst eingeschaltet und die Speicher verbunden. Jeder hat seine eigene Seite. */
 @Composable
 fun OwnSetupScreen(app: Ui) {
-    val own = app.library.own
-    val state by own.state.collectAsState()
-    val sync by own.sync.collectAsState()
-    val version by own.version.collectAsState()
-    val counts by produceState(0 to 0, version) {
-        value = app.library.dao.counts().associate { it.kind to it.count }.let { (it[OWN_MOVIE] ?: 0) to (it[OWN_SERIES] ?: 0) }
-    }
-    val scope = rememberCoroutineScope()
+    var storage by remember { mutableStateOf(Storage.Own) }
+    val debrid = storage == Storage.Debrid
+    val tab = remember { FocusRequester() }
     val switch = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         app.claimFocus()
@@ -79,60 +101,84 @@ fun OwnSetupScreen(app: Ui) {
         Modifier.fillMaxSize().padding(start = Rail + 12.dp, end = Edge), Arrangement.spacedBy(56.dp), Alignment.CenterVertically,
     ) {
         Column(Modifier.width(310.dp), Arrangement.spacedBy(14.dp)) {
-            Txt(tr(R.string.own_media), size = 30.sp, weight = FontWeight.Bold)
+            Txt(if (debrid) Service.Debrid.label else tr(R.string.own_media), size = 30.sp, weight = FontWeight.Bold)
             Txt(
-                tr(R.string.own_text),
+                tr(if (debrid) R.string.debrid_text else R.string.own_text),
                 size = 15.sp, height = 22.sp, color = Soft, lines = 5,
             )
             Txt(
-                tr(R.string.own_names),
-                size = 13.sp, height = 19.sp, color = Dim, lines = 4,
+                (if (debrid) Service.Debrid else Service.WebDav).help,
+                size = 13.sp, height = 19.sp, color = Dim, lines = 6,
             )
         }
-        Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
-            Target(
-                { scope.launch { own.setOn(!state.on) } },
-                Modifier.fillMaxWidth().height(56.dp).focusRequester(switch).semantics { contentDescription = tr(R.string.own_switch, if (state.on) tr(R.string.on) else tr(R.string.off)) },
-            ) { focused ->
-                Row(
-                    Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(if (focused) Color.White.copy(alpha = .16f) else Color.White.copy(alpha = .06f))
-                        .padding(horizontal = 18.dp),
-                    Arrangement.SpaceBetween, Alignment.CenterVertically,
-                ) {
-                    Txt(tr(R.string.own_show), size = 16.sp, weight = FontWeight.Medium)
-                    Toggle(state.on)
-                }
-            }
-            val account = state.account
-            if (state.on && account == null) Connect(app) { switch.requestFocus() }
-            if (state.on && account != null) {
-                Txt(
-                    account.base.host + "  ·  " + if (account.base.isHttps) tr(R.string.encrypted) else tr(R.string.unencrypted),
-                    Modifier.padding(top = 6.dp, start = 18.dp), color = Dim,
+        // Oben ausgerichtet: So bleiben die Reiter stehen, wenn darunter mehr oder weniger steht.
+        Column(Modifier.weight(1f).height(400.dp), Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.focusRestorer(tab).focusGroup(), Arrangement.spacedBy(10.dp)) {
+                for (s in Storage.entries) Pill(
+                    if (s == Storage.Debrid) Service.Debrid.label else tr(R.string.own_media), { storage = s },
+                    if (s == storage) Modifier.focusRequester(tab) else Modifier,
+                    if (s == Storage.Debrid) Icons.Cloud else Icons.Folder, selected = s == storage,
                 )
-                Txt(
-                    when (val s = sync) {
-                        is SyncState.Running -> s.step
-                        is SyncState.Failed -> s.message
-                        SyncState.Idle -> tr(R.string.counts_own, counts.first, counts.second)
-                    },
-                    Modifier.padding(start = 18.dp), color = Dim, lines = 2,
-                )
-                Row(Modifier.padding(start = 18.dp, top = 4.dp).focusGroup(), Arrangement.spacedBy(10.dp)) {
-                    Pill(tr(R.string.refresh_now), { own.refresh() }, icon = Icons.Restart)
-                    Pill(tr(R.string.remove_access), {
-                        switch.requestFocus()
-                        scope.launch { own.forget() }
-                    })
-                }
             }
+            key(storage) { Area(app, app.library.storages.first { it.storage == storage }, switch) }
+        }
+    }
+}
+
+/** Schalter und Verbindung eines Speichers. */
+@Composable
+private fun Area(app: Ui, own: OwnMedia, switch: FocusRequester) {
+    val state by own.state.collectAsState()
+    val sync by own.sync.collectAsState()
+    val version by own.version.collectAsState()
+    val counts by produceState(0 to 0, version) {
+        value = app.library.dao.counts().associate { it.kind to it.count }.let { (it[own.storage.movie] ?: 0) to (it[own.storage.series] ?: 0) }
+    }
+    val scope = rememberCoroutineScope()
+    val onOff = tr(if (state.on) R.string.on else R.string.off)
+    val name = tr(if (own.storage == Storage.Debrid) R.string.debrid_switch else R.string.own_switch, onOff)
+    Target(
+        { scope.launch { own.setOn(!state.on) } },
+        Modifier.fillMaxWidth().height(56.dp).focusRequester(switch).semantics { contentDescription = name },
+    ) { focused ->
+        Row(
+            Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(if (focused) Color.White.copy(alpha = .16f) else Color.White.copy(alpha = .06f))
+                .padding(horizontal = 18.dp),
+            Arrangement.SpaceBetween, Alignment.CenterVertically,
+        ) {
+            Txt(tr(R.string.own_show), size = 16.sp, weight = FontWeight.Medium)
+            Toggle(state.on)
+        }
+    }
+    val account = state.account
+    if (state.on && account == null) Connect(own) { switch.requestFocus() }
+    if (state.on && account != null) {
+        Txt(
+            account.base.host + "  ·  " + if (account.base.isHttps) tr(R.string.encrypted) else tr(R.string.unencrypted),
+            Modifier.padding(top = 6.dp, start = 18.dp), color = Dim,
+        )
+        Txt(
+            when (val s = sync) {
+                is SyncState.Running -> s.step
+                is SyncState.Failed -> s.message
+                SyncState.Idle -> tr(R.string.counts_own, counts.first, counts.second)
+            },
+            Modifier.padding(start = 18.dp), color = Dim, lines = 2,
+        )
+        Row(Modifier.padding(start = 18.dp, top = 4.dp).focusGroup(), Arrangement.spacedBy(10.dp)) {
+            Pill(tr(R.string.refresh_now), { own.refresh() }, icon = Icons.Restart)
+            Pill(tr(R.string.remove_access), {
+                switch.requestFocus()
+                scope.launch { own.forget() }
+            })
         }
     }
 }
 
 @Composable
-private fun Connect(app: Ui, onDone: () -> Unit) {
-    var service by remember { mutableStateOf(Service.TorBox) }
+private fun Connect(own: OwnMedia, onDone: () -> Unit) {
+    val services = Service.entries.filter { it.storage == own.storage }
+    var service by remember { mutableStateOf(services.first()) }
     var server by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
@@ -141,13 +187,13 @@ private fun Connect(app: Ui, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     val connect = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    val torbox = service == Service.TorBox
 
     fun submit() {
         if (busy) return
-        val account = DavAccount.parse(if (torbox) DavAccount.TORBOX else server, user, pass)
-        if (account == null || torbox && (account.user.isEmpty() || account.pass.isEmpty())) {
-            error = if (torbox) tr(R.string.own_missing_login) else tr(R.string.own_missing_address)
+        val account = try {
+            service.account(server, user, pass)
+        } catch (e: SourceException) {
+            error = e.message
             return
         }
         // Das Textfeld verlassen, sonst geht die Tastatur spaeter an anderer Stelle wieder auf.
@@ -157,7 +203,7 @@ private fun Connect(app: Ui, onDone: () -> Unit) {
         error = null
         scope.launch {
             try {
-                app.library.own.connect(account)
+                own.connect(account)
                 onDone()
             } catch (e: SourceException) {
                 error = e.message
@@ -167,17 +213,21 @@ private fun Connect(app: Ui, onDone: () -> Unit) {
     }
 
     val first = remember { FocusRequester() }
-    Row(Modifier.focusRestorer(first).focusGroup(), Arrangement.spacedBy(10.dp)) {
-        Pill("TorBox", { service = Service.TorBox }, Modifier.focusRequester(first), selected = torbox)
-        Pill(tr(R.string.own_other), { service = Service.Other }, selected = !torbox)
+    if (services.size > 1) Row(Modifier.focusRestorer(first).focusGroup(), Arrangement.spacedBy(10.dp)) {
+        services.forEachIndexed { i, s ->
+            Pill(
+                if (s.fixed) s.label else tr(R.string.own_other), { service = s },
+                if (i == 0) Modifier.focusRequester(first) else Modifier, selected = s == service,
+            )
+        }
     }
-    if (!torbox) Field(tr(R.string.address), server, { server = it }, hint = tr(R.string.example_dav))
+    if (!service.fixed) Field(tr(R.string.address), server, { server = it }, hint = tr(R.string.example_dav))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.weight(1f)) { Field(if (torbox) tr(R.string.own_mail) else tr(R.string.username), user, { user = it }) }
-        Box(Modifier.weight(1f)) { Field(tr(R.string.password), pass, { pass = it }, secret = true, last = true, onDone = ::submit) }
+        Box(Modifier.weight(1f)) { Field(service.userLabel, user, { user = it }) }
+        Box(Modifier.weight(1f)) { Field(service.passLabel, pass, { pass = it }, secret = true, last = true, onDone = ::submit) }
     }
     Pill(if (busy) tr(R.string.checking) else tr(R.string.connect), ::submit, Modifier.focusRequester(connect))
-    val note = error ?: if (!torbox && server.trim().startsWith("http://", true)) {
+    val note = error ?: if (!service.fixed && server.trim().startsWith("http://", true)) {
         tr(R.string.own_no_https)
     } else null
     Box(Modifier.height(40.dp)) { note?.let { Txt(it, size = 13.sp, height = 18.sp, color = if (error != null) Paper else Dim, lines = 2) } }

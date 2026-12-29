@@ -10,6 +10,7 @@ import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import okhttp3.Credentials
@@ -35,6 +36,7 @@ data class DavAccount(val base: HttpUrl, val user: String, val pass: String) {
 
     companion object {
         const val TORBOX = "https://webdav.torbox.app/"
+        const val DEBRID = "https://dav.real-debrid.com/"
 
         /** Ohne Schema gilt https, auf http wechselt nur der Nutzer selbst. */
         fun parse(server: String, user: String, pass: String): DavAccount? {
@@ -48,16 +50,20 @@ data class DavAccount(val base: HttpUrl, val user: String, val pass: String) {
 }
 
 /**
- * Haengt die Anmeldung an Anfragen fuer den eigenen Speicher, auch an die des Players. Leitet der Speicher auf
- * einen anderen Rechner um, laesst OkHttp sie dabei weg.
+ * Haengt die Anmeldung an Anfragen fuer die eigenen Speicher, auch an die des Players. Jeder bekommt nur seine eigene.
+ * Leitet ein Speicher auf einen anderen Rechner um, laesst OkHttp sie dabei weg.
  */
 class DavAuth : Interceptor {
-    @Volatile var account: DavAccount? = null
+    private val accounts = ConcurrentHashMap<Storage, DavAccount>()
+
+    operator fun set(storage: Storage, account: DavAccount?) {
+        if (account == null) accounts.remove(storage) else accounts[storage] = account
+    }
 
     override fun intercept(chain: Interceptor.Chain): Response {
-        val a = account
         val r = chain.request()
-        if (a == null || a.user.isEmpty() || !a.covers(r.url) || r.header("Authorization") != null) return chain.proceed(r)
+        val a = accounts.values.firstOrNull { it.user.isNotEmpty() && it.covers(r.url) }
+        if (a == null || r.header("Authorization") != null) return chain.proceed(r)
         return chain.proceed(r.newBuilder().header("Authorization", Credentials.basic(a.user, a.pass, Charsets.UTF_8)).build())
     }
 }
@@ -65,7 +71,7 @@ class DavAuth : Interceptor {
 /** Eine Datei oder ein Ordner. [path] ist lesbar und beginnt unter dem Startordner. */
 data class DavEntry(val url: HttpUrl, val path: String, val folder: Boolean, val size: Long, val modified: Long)
 
-class Dav(private val http: OkHttpClient, private val base: HttpUrl) {
+class Dav(private val http: OkHttpClient, private val base: HttpUrl, private val storage: Storage = Storage.Own) {
     suspend fun check() {
         list(base)
     }
@@ -102,8 +108,8 @@ class Dav(private val http: OkHttpClient, private val base: HttpUrl) {
         try {
             http.newCall(request).execute().use { r ->
                 when {
-                    r.code == 401 -> throw SourceException(msg(R.string.login_wrong))
-                    r.code == 403 -> throw SourceException(msg(R.string.dav_refused))
+                    r.code == 401 -> throw SourceException(msg(storage.wrong))
+                    r.code == 403 -> throw SourceException(msg(storage.refused))
                     r.code == 429 -> throw SourceException(msg(R.string.dav_busy))
                     r.code == 404 && folder != base -> throw MissingFolder()
                     r.code == 404 -> throw SourceException(msg(R.string.dav_no_folder))

@@ -57,12 +57,11 @@ import de.scart.tv.data.AllowedRow
 import de.scart.tv.data.LIVE
 import de.scart.tv.data.MOVIE
 import de.scart.tv.data.Names
-import de.scart.tv.data.OWN_MOVIE
-import de.scart.tv.data.OWN_SERIES
 import de.scart.tv.data.Pin
 import de.scart.tv.data.PinResult
 import de.scart.tv.data.Profile
 import de.scart.tv.data.SERIES
+import de.scart.tv.data.Storage
 import de.scart.tv.tr
 import kotlinx.coroutines.launch
 
@@ -341,7 +340,7 @@ fun ProfileEditScreen(app: Ui, all: List<Profile>, id: Int) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
             if (p.kids) {
                 Txt(tr(R.string.allowed), size = 15.sp, weight = FontWeight.SemiBold)
-                val count = allowed.count { it.kind != OWN_SERIES }
+                val count = allowed.count { a -> Storage.entries.none { it.series == a.kind } }
                 Txt(if (count == 0) tr(R.string.allowed_none) else tr(R.string.allowed_count, count), size = 14.sp, height = 20.sp, color = Dim, lines = 2)
                 Pill(tr(R.string.allowed_choose), { app.open(Screen.Allowed(id)) }, Modifier.padding(bottom = 10.dp).focusRequester(first), Icons.Check)
             }
@@ -387,6 +386,7 @@ fun AllowedScreen(app: Ui, id: Int) {
     val list = rememberLazyListState()
     val tab = remember { FocusRequester() }
     val own by lib.own.state.collectAsState()
+    val debrid by lib.debrid.state.collectAsState()
     val allowed by remember { lib.dao.allowed(id) }.collectAsState(emptyList())
     LaunchedEffect(Unit) { if (app.claimFocus()) tab.requestFocus() }
     LaunchedEffect(kind) {
@@ -406,11 +406,11 @@ fun AllowedScreen(app: Ui, id: Int) {
                 Pill(name, { kind = k }, if (k == kind) Modifier.focusRequester(tab) else Modifier, selected = k == kind)
             }
             Spacer(Modifier.weight(1f))
-            if (own.visible) {
-                val on = allowed.any { it.kind == OWN_MOVIE }
-                Pill(tr(R.string.own_switch, if (on) tr(R.string.on) else tr(R.string.off)), {
-                    app.background.launch { listOf(OWN_MOVIE, OWN_SERIES).forEach { lib.profiles.allow(id, it, listOf(""), !on) } }
-                }, icon = Icons.Folder)
+            for (s in Storage.entries) if ((if (s == Storage.Debrid) debrid else own).visible) {
+                val on = allowed.any { it.kind == s.movie }
+                Pill(tr(if (s == Storage.Debrid) R.string.debrid_switch else R.string.own_switch, if (on) tr(R.string.on) else tr(R.string.off)), {
+                    app.background.launch { listOf(s.movie, s.series).forEach { lib.profiles.allow(id, it, listOf(""), !on) } }
+                }, icon = if (s == Storage.Debrid) Icons.Cloud else Icons.Folder)
             }
             if (all.isNotEmpty()) {
                 val some = all.any { it.allowed }

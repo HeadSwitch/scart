@@ -12,6 +12,7 @@ import de.scart.tv.data.Names
 import de.scart.tv.data.Playable
 import de.scart.tv.data.Slim
 import de.scart.tv.ui.Screen
+import de.scart.tv.ui.Service
 import de.scart.tv.ui.WelcomeStep
 import de.scart.tv.ui.duration
 import de.scart.tv.ui.phonePage
@@ -274,6 +275,11 @@ class EnglishScreenTest : UiBase() {
         press(OK)
         until("Formular") { shown("TorBox email") }
         page("eigene")
+        press(UP, UP, UP, RIGHT, OK)
+        until("Real-Debrid") { focused == "Real-Debrid" && shown("Real-Debrid account") }
+        press(DOWN, OK)
+        until("Formular") { shown("WebDAV password") }
+        page("debrid")
     }
 
     @Test fun aussehen() {
@@ -342,9 +348,12 @@ class EnglishScreenTest : UiBase() {
             settle()
             page("schritt-${s.name.lowercase()}")
         }
-        rule.runOnUiThread { app.welcome.torbox = false; app.welcome.go(WelcomeStep.Storage) }
+        rule.runOnUiThread { app.welcome.service = Service.WebDav; app.welcome.go(WelcomeStep.Storage) }
         settle()
         page("schritt-webdav")
+        rule.runOnUiThread { app.welcome.service = Service.Debrid }
+        settle()
+        page("schritt-debrid")
         rule.runOnUiThread { app.showLists = true }
         until("M3U") { shown("Enter on your phone") }
         page("m3u-leer")

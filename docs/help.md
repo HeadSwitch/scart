@@ -12,7 +12,7 @@ Scart asks a few short questions, one at a time:
 1. **VPN:** set one up right away or continue without.
 2. **Source:** the login from your provider (Xtream), an M3U link, or only your own files.
 3. **Pictures:** a free key from [themoviedb.org](https://www.themoviedb.org) adds title logos, backdrops, cast and the top 10. You can skip it.
-4. **Your own files:** TorBox or any storage with WebDAV, if you like.
+4. **Your own files:** TorBox, Real-Debrid or any storage with WebDAV, if you like.
 
 The easiest way to enter things is **Type on your phone**: scan the QR code, fill in the fields and send. On the TV, choose a line and
 press OK to type. Everything can be changed later in the settings.
@@ -100,3 +100,13 @@ press the button.
 
 Turn it on under **Settings > My media** and connect WebDAV or TorBox. Scart recognizes files by name, for example
 `Dune (2021).mkv` or `Dark S01E03.mkv`.
+
+### Real-Debrid
+
+Real-Debrid has its own menu section, so it works next to TorBox or WebDAV. Choose **Settings > My media > Real-Debrid**, turn it on and
+enter your username and your **WebDAV password**. Both are on [real-debrid.com](https://real-debrid.com/account) in your account. The WebDAV
+password is not the one you sign in with there.
+
+Scart shows the videos that are already in your account. It does not search for or add anything there.
+
+If Real-Debrid denies access while a VPN is on, its server may be blocked there. Try another one.

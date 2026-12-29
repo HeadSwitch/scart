@@ -66,7 +66,10 @@ class Library(
     private val home: () -> java.net.InetAddress? = HomeServer::homeAddress,
 ) {
     val dao = db.dao()
-    val own = OwnMedia(this, db, http, davAuth, prefs, scope, now)
+    /** TorBox oder ein anderer Speicher mit WebDAV. */
+    val own = OwnMedia(Storage.Own, this, db, http, davAuth, prefs, scope, now)
+    val debrid = OwnMedia(Storage.Debrid, this, db, http, davAuth, prefs, scope, now)
+    val storages = listOf(own, debrid)
 
     /** Eigene M3U-Liste und eigene Programmdaten. */
     val lists = Lists(this, db, http, prefs, scope, now, app.cacheDir.resolve("listen"), home)
@@ -133,7 +136,7 @@ class Library(
     suspend fun signOut() {
         job?.cancel()
         job?.join()
-        own.forget()
+        storages.forEach { it.forget() }
         lists.forget()
         prefs.clear()
         qualities.clear()
@@ -218,7 +221,8 @@ class Library(
         if (kind != LIVE) grouping.withLock {
             withContext(Dispatchers.IO) {
                 // Eigene Dateien heissen auch mal gleich, ohne dasselbe zu sein. Dort muss das Jahr bekannt sein.
-                val items = dao.slim(kind).filter { kind != OWN_MOVIE || it.year != null }
+                val loose = Storage.entries.any { kind == it.movie }
+                val items = dao.slim(kind).filter { !loose || it.year != null }
                 val hidden = dao.rules(kind).filter { it.hidden }.mapTo(HashSet()) { it.id }
                 dao.replaceTwins(kind, Copies.twins(kind, items, dao.rawCategories(kind).associateBy { it.id }, hidden))
             }
@@ -242,7 +246,7 @@ class Library(
         qualities.clear()
         scope.launch {
             withContext(Dispatchers.IO) { dao.forgetTmdb() }
-            listOf(MOVIE, SERIES, OWN_MOVIE, OWN_SERIES).forEach { regroup(it) }
+            (listOf(MOVIE, SERIES) + Storage.entries.flatMap { listOf(it.movie, it.series) }).forEach { regroup(it) }
             _version.update { it + 1 }
         }
     }

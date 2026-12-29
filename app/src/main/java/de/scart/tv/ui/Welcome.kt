@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -81,13 +82,11 @@ import androidx.compose.ui.unit.sp
 import de.scart.tv.Language
 import de.scart.tv.R
 import de.scart.tv.data.Account
-import de.scart.tv.data.DavAccount
 import de.scart.tv.data.LIVE
 import de.scart.tv.data.MOVIE
-import de.scart.tv.data.OWN_MOVIE
-import de.scart.tv.data.OWN_SERIES
 import de.scart.tv.data.SERIES
 import de.scart.tv.data.SourceException
+import de.scart.tv.data.Storage
 import de.scart.tv.data.SyncState
 import de.scart.tv.msg
 import de.scart.tv.net.Pairing
@@ -110,7 +109,8 @@ class Welcome {
     var server by mutableStateOf("")
     var user by mutableStateOf("")
     var pass by mutableStateOf("")
-    var torbox by mutableStateOf(true)
+    /** Was im Schritt [WelcomeStep.Storage] verbunden wird. */
+    var service by mutableStateOf(Service.TorBox)
     /** Offene Seite fuers Handy, solange der QR-Code zu sehen ist. */
     var pairing by mutableStateOf<Pairing?>(null)
     /** Der eigene Speicher ist die einzige Quelle, der Schritt dazu kommt dann nicht noch einmal. */
@@ -566,12 +566,17 @@ private fun OwnStep(app: Ui) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     val own by app.library.own.state.collectAsState()
-    Page(tr(R.string.welcome_own), tr(R.string.own_text)) {
+    val debrid by app.library.debrid.state.collectAsState()
+    Page(tr(R.string.welcome_own), tr(R.string.welcome_own_text)) {
         val done = { w.go(WelcomeStep.Done) }
-        if (own.visible) Choice(tr(R.string.welcome_next), own.account!!.base.host, Icons.Check, done, Modifier.focusRequester(first))
+        val ready = listOf(own, debrid).filter { it.visible }.joinToString("  ·  ") { it.account!!.base.host }
+        if (ready.isNotEmpty()) Choice(tr(R.string.welcome_next), ready, Icons.Check, done, Modifier.focusRequester(first))
         else Choice(tr(R.string.welcome_own_no), tr(R.string.welcome_later), Icons.Check, done, Modifier.focusRequester(first))
-        Choice("TorBox", tr(R.string.welcome_torbox_text), Icons.Folder, { w.torbox = true; w.go(WelcomeStep.Storage) })
-        Choice("WebDAV", tr(R.string.welcome_webdav_text), Icons.Folder, { w.torbox = false; w.go(WelcomeStep.Storage) })
+        for (s in Service.entries) Choice(s.label, tr(when (s) {
+            Service.TorBox -> R.string.welcome_torbox_text
+            Service.Debrid -> R.string.welcome_debrid_text
+            Service.WebDav -> R.string.welcome_webdav_text
+        }), s.icon, { w.service = s; w.go(WelcomeStep.Storage) })
     }
 }
 
@@ -584,28 +589,27 @@ private fun StorageStep(app: Ui, source: Boolean) {
     val (user, pass, connect) = remember { List(3) { FocusRequester() } }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val torbox = w.torbox
-    val name = if (torbox) tr(R.string.own_mail) else tr(R.string.username)
+    val service = w.service
 
     suspend fun connect(at: String, who: String, word: String) {
-        val account = DavAccount.parse(if (torbox) DavAccount.TORBOX else at, who, word)
-        if (account == null || torbox && (account.user.isEmpty() || account.pass.isEmpty()))
-            throw SourceException(msg(if (torbox) R.string.own_missing_login else R.string.own_missing_address))
-        app.library.own.connect(account)
+        val account = service.account(at, who, word)
+        app.library.storages.first { it.storage == service.storage }.connect(account)
         // War es die erste Quelle, geht es von selbst mit den Bildern weiter.
         if (source) w.go(WelcomeStep.Done)
     }
     val (pairing, phone) = rememberPhone(app, {
         phoneForm(
-            context, if (torbox) "TorBox" else "WebDAV", tr(R.string.welcome_phone_intro),
+            context, service.label, tr(R.string.welcome_phone_intro),
             listOfNotNull(
-                if (torbox) null else FormField("server", tr(R.string.address), "", tr(R.string.example_dav), "url"),
-                FormField("user", name, needed = torbox), FormField("pass", tr(R.string.password), needed = torbox),
+                if (service.fixed) null else FormField("server", tr(R.string.address), "", tr(R.string.example_dav), "url"),
+                FormField("user", service.userLabel, needed = service.fixed), FormField("pass", service.passLabel, needed = service.fixed),
             ),
+            // Dort steht das WebDAV-Passwort, am Handy ist es gleich kopiert.
+            if (service == Service.Debrid) tr(R.string.debrid_open) to "https://real-debrid.com/account" else null,
         )
     }) { connect(it["server"].orEmpty(), it["user"].orEmpty(), it["pass"].orEmpty()) }
     LaunchedEffect(pairing == null) { if (pairing == null) phoneButton.requestFocus() }
-    pairing?.let { return PhoneSteps(it, if (torbox) "TorBox" else "WebDAV") { phone(false) } }
+    pairing?.let { return PhoneSteps(it, service.label) { phone(false) } }
 
     fun submit() {
         if (busy) return
@@ -620,17 +624,18 @@ private fun StorageStep(app: Ui, source: Boolean) {
             busy = false
         }
     }
-    Page(tr(R.string.welcome_own), tr(R.string.own_names)) {
-        Row(Modifier.focusGroup(), Arrangement.spacedBy(10.dp)) {
-            Pill("TorBox", { w.torbox = true; error = null }, Modifier.focusRequester(kind), selected = torbox)
-            Pill("WebDAV", { w.torbox = false; error = null }, selected = !torbox)
+    Page(tr(R.string.welcome_own), service.help) {
+        Row(Modifier.focusRestorer(kind).focusGroup(), Arrangement.spacedBy(10.dp)) {
+            for (s in Service.entries) Pill(
+                s.label, { w.service = s; error = null }, if (s == service) Modifier.focusRequester(kind) else Modifier, selected = s == service,
+            )
         }
         Choice(tr(R.string.welcome_phone), tr(R.string.welcome_phone_text), Icons.Phone, { phone(true) }, Modifier.focusRequester(phoneButton))
-        if (!torbox) Entry(tr(R.string.address), w.server, { w.server = it }, tr(R.string.example_dav), server, user, address = true)
-        Entry(name, w.user, { w.user = it }, tr(R.string.welcome_press_ok), user, pass)
-        Entry(tr(R.string.password), w.pass, { w.pass = it }, tr(R.string.welcome_press_ok), pass, connect, secret = true)
+        if (!service.fixed) Entry(tr(R.string.address), w.server, { w.server = it }, tr(R.string.example_dav), server, user, address = true)
+        Entry(service.userLabel, w.user, { w.user = it }, tr(R.string.welcome_press_ok), user, pass)
+        Entry(service.passLabel, w.pass, { w.pass = it }, tr(R.string.welcome_press_ok), pass, connect, secret = true)
         Pill(if (busy) tr(R.string.checking) else tr(R.string.connect), ::submit, Modifier.padding(top = 2.dp).focusRequester(connect))
-        Message(error, if (!torbox && w.server.trim().startsWith("http://", true)) tr(R.string.own_no_https) else null)
+        Message(error, if (!service.fixed && w.server.trim().startsWith("http://", true)) tr(R.string.own_no_https) else null)
     }
 }
 
@@ -643,17 +648,19 @@ private fun DoneStep(app: Ui) {
     val sync by lib.sync.collectAsState()
     val list by lib.lists.sync.collectAsState()
     val own by lib.own.sync.collectAsState()
+    val debrid by lib.debrid.sync.collectAsState()
     val version by lib.version.collectAsState()
     val mine by lib.own.version.collectAsState()
-    val counts by produceState(emptyMap<Int, Int>(), version, mine, sync) { value = lib.dao.counts().associate { it.kind to it.count } }
-    val running = listOf(sync, list, own).firstNotNullOfOrNull { it as? SyncState.Running }
-    val failed = listOf(sync, list, own).firstNotNullOfOrNull { it as? SyncState.Failed }
+    val clouded by lib.debrid.version.collectAsState()
+    val counts by produceState(emptyMap<Int, Int>(), version, mine, clouded, sync) { value = lib.dao.counts().associate { it.kind to it.count } }
+    val running = listOf(sync, list, own, debrid).firstNotNullOfOrNull { it as? SyncState.Running }
+    val failed = listOf(sync, list, own, debrid).firstNotNullOfOrNull { it as? SyncState.Failed }
     Column(Modifier.fillMaxSize().padding(start = 92.dp, top = 24.dp), Arrangement.Center) {
         Txt(tr(R.string.welcome_done), size = 48.sp, weight = FontWeight.Bold)
         Txt(tr(if (running != null) R.string.welcome_loading else R.string.welcome_done_text), Modifier.padding(top = 8.dp).width(520.dp), size = 18.sp, height = 27.sp, color = Soft, lines = 3)
         Box(Modifier.padding(top = 16.dp).height(24.dp)) {
-            fun n(a: Int, b: Int) = (counts[a] ?: 0) + (counts[b] ?: 0)
-            Txt(running?.step ?: failed?.message ?: tr(R.string.counts, n(MOVIE, OWN_MOVIE), n(SERIES, OWN_SERIES), counts[LIVE] ?: 0), size = 15.sp, color = Dim)
+            fun n(source: Int, own: (Storage) -> Int) = (listOf(source) + Storage.entries.map(own)).sumOf { counts[it] ?: 0 }
+            Txt(running?.step ?: failed?.message ?: tr(R.string.counts, n(MOVIE) { it.movie }, n(SERIES) { it.series }, counts[LIVE] ?: 0), size = 15.sp, color = Dim)
         }
         Pill(tr(R.string.welcome_go), {
             app.welcome.finish()

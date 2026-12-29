@@ -165,6 +165,13 @@
     <string name="own_missing_address">Please enter an address, like https://nas.example.com/dav</string>
     <string name="example_dav">https://nas.example.com/dav</string>
     <string name="own_no_https">Without HTTPS your password travels unencrypted. That is usually fine at home, but not over the internet.</string>
+    <string name="debrid_text">Its own menu section with the movies and series in your Real-Debrid account.</string>
+    <string name="debrid_help">Your username and WebDAV password are on real-debrid.com under My Account. The WebDAV password is not the one you sign in with there.</string>
+    <string name="debrid_switch">Real-Debrid, %1$s</string>
+    <string name="debrid_pass">WebDAV password</string>
+    <string name="debrid_missing">Please enter your username and WebDAV password.</string>
+    <string name="debrid_open">Open your Real-Debrid account</string>
+    <string name="debrid_empty">There are no videos in your Real-Debrid account.</string>
 
     <!-- VPN -->
     <string name="vpn_safe">Protected</string>
@@ -408,10 +415,12 @@
     <string name="loading_series">Loading series</string>
     <string name="loading_channels">Loading channels</string>
     <string name="loading_own">Reading your media</string>
+    <string name="loading_debrid">Reading Real-Debrid</string>
     <string name="loading_count">%1$s: %2$d</string>
     <string name="source_missing">No source has been set up.</string>
     <string name="library_failed">The library could not be loaded.</string>
     <string name="own_failed">Your media could not be loaded.</string>
+    <string name="debrid_failed">Real-Debrid could not be loaded.</string>
     <string name="source_not_xtream">The server does not respond like an Xtream server.</string>
     <string name="login_wrong">Username or password is wrong.</string>
     <string name="account_inactive">The account is not active (status: %1$s).</string>
@@ -425,6 +434,8 @@
     <string name="source_lost">The connection to the server was lost.</string>
     <string name="source_unreadable">The server sent unreadable data.</string>
     <string name="dav_refused">The storage denies access.</string>
+    <string name="debrid_wrong">Username or WebDAV password is wrong. Your normal password does not work here.</string>
+    <string name="debrid_refused">Real-Debrid denies access. If your VPN is on, try another server.</string>
     <string name="dav_busy">Too many requests. Please try again in a few minutes.</string>
     <string name="dav_no_folder">That folder does not exist there.</string>
     <string name="dav_none">There is no WebDAV at this address.</string>
@@ -466,7 +477,7 @@
     <string name="welcome_m3u">M3U link</string>
     <string name="welcome_m3u_text">A list as a web address, with TV guide if you like</string>
     <string name="welcome_only_own">Only my own files</string>
-    <string name="welcome_only_own_text">From TorBox or your storage with WebDAV</string>
+    <string name="welcome_only_own_text">From TorBox, Real-Debrid or WebDAV storage</string>
     <string name="welcome_phone">Type on your phone</string>
     <string name="welcome_phone_text">The easiest way: scan the QR code, fill in, send</string>
     <string name="welcome_phone_intro">Your details go straight to your TV, encrypted, and nowhere else.</string>
@@ -483,7 +494,9 @@
     <string name="welcome_key_open">Open TMDB</string>
     <string name="welcome_own">Your own files too?</string>
     <string name="welcome_own_no">No, thanks</string>
+    <string name="welcome_own_text">They get their own menu section. You can connect more later in the settings.</string>
     <string name="welcome_torbox_text">With your TorBox email and password</string>
+    <string name="welcome_debrid_text">With your username and WebDAV password</string>
     <string name="welcome_webdav_text">NAS, Nextcloud and other storage</string>
     <string name="welcome_done">All set.</string>
     <string name="welcome_done_text">Your library is ready. Have fun watching.</string>

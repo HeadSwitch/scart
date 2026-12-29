@@ -132,6 +132,8 @@ object Icons {
     val Lock = line("M6,10.5H18V20H6ZM8.5,10.5V7.5A3.5,3.5 0 0,1 15.5,7.5V10.5")
     val Look = line("M12,3.5A8.5,8.5 0 1,0 12,20.5A8.5,8.5 0 1,0 12,3.5M12,3.5V20.5M12,7.5H19.2M12,12H20.5M12,16.5H19.2")
     val Folder = line("M3.5,6H10L12,8.5H20.5V19H3.5Z")
+    /** Wolke mit Abspielpfeil: liegt beim Dienst und laeuft von dort. */
+    val Cloud = line("M7.5,18.5H17A4,4 0 0,0 17.8,10.6A6,6 0 0,0 6.3,9.8A4.4,4.4 0 0,0 7.5,18.5M10.7,11V15.4L14.3,13.2Z")
     val Move = line("M12,4V20M8,8L12,4L16,8M8,16L12,20L16,16")
     val Check = line("M5,12.5L10,17.5L19,7")
     val Erase = line("M9,6H20V18H9L3.5,12ZM12,9.5L17,14.5M17,9.5L12,14.5")

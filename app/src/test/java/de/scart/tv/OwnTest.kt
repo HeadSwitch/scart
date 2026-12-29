@@ -1,25 +1,33 @@
 package de.scart.tv
 
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextReplacement
 import androidx.media3.common.C
 import de.scart.tv.data.DavAccount
+import de.scart.tv.data.DEBRID_MOVIE
+import de.scart.tv.data.DEBRID_SERIES
 import de.scart.tv.data.DavAuth
+import de.scart.tv.data.DavEntry
 import de.scart.tv.data.LIVE
 import de.scart.tv.data.MOVIE
 import de.scart.tv.data.OWN_MOVIE
 import de.scart.tv.data.OWN_SERIES
 import de.scart.tv.data.OwnFile
+import de.scart.tv.data.OwnMedia
 import de.scart.tv.data.OwnNames
 import de.scart.tv.data.Playable
 import de.scart.tv.data.SERIES
 import de.scart.tv.data.SourceException
+import de.scart.tv.data.Storage
 import de.scart.tv.data.SyncState
 import de.scart.tv.ui.Mode
 import de.scart.tv.ui.RateMeter
 import de.scart.tv.ui.Rates
 import de.scart.tv.ui.Screen
+import de.scart.tv.ui.Service
 import java.util.Collections
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -123,7 +131,7 @@ class OwnTest {
     /** Nur der eigene Speicher darf die Zugangsdaten sehen. */
     @Test fun passwortGehtNurAnDenSpeicher() {
         val other = MockWebServer().apply { start() }
-        val auth = DavAuth().apply { account = dav.account }
+        val auth = DavAuth().apply { set(Storage.Own, dav.account) }
         val client = OkHttpClient.Builder().addInterceptor(auth).build()
         fun get(url: okhttp3.HttpUrl) = client.newCall(Request.Builder().url(url).build()).execute().close()
         try {
@@ -136,7 +144,7 @@ class OwnTest {
 
             // Umleitung des Speichers auf einen Dritten.
             val store = MockWebServer().apply { start() }
-            auth.account = DavAccount.parse(store.url("/dav/").toString(), "ich", "geheim2")
+            auth[Storage.Own] = DavAccount.parse(store.url("/dav/").toString(), "ich", "geheim2")
             store.enqueue(MockResponse.Builder().code(302).addHeader("Location", other.url("/ziel.mkv").toString()).build())
             other.enqueue(MockResponse(body = "x"))
             get(store.url("/dav/film.mkv"))
@@ -203,7 +211,7 @@ class OwnTest {
         withTimeout(10_000) { lib.own.version.first { it > v } }
         assertEquals("ohne neue Anmeldung wieder da, samt Stand", 2, dao.continueWatching().first().single().progress.number)
         lib.own.forget()
-        assertNull(fake.library.prefs.dav)
+        assertNull(lib.prefs.storage(Storage.Own).account)
     }
 
     @Test fun falscherZugangUndStoerung() = runBlocking {
@@ -211,7 +219,7 @@ class OwnTest {
         val wrong = DavAccount.parse(dav.address, "ich", "falsch")!!
         val e = assertThrows(SourceException::class.java) { runBlocking { lib.own.connect(wrong) } }
         assertEquals("Benutzername oder Passwort ist falsch.", e.message)
-        assertNull(lib.prefs.dav)
+        assertNull(lib.prefs.storage(Storage.Own).account)
         assertFalse(lib.own.state.value.visible)
 
         connect()
@@ -229,6 +237,76 @@ class OwnTest {
         val e = assertThrows(SourceException::class.java) { runBlocking { lib.own.connect(DavAccount.parse(web.url("/").toString(), "", "")!!) } }
         assertEquals("Unter dieser Adresse gibt es kein WebDAV.", e.message)
         web.close()
+    }
+
+    private suspend fun connect(own: OwnMedia, account: DavAccount) {
+        val v = own.version.value
+        own.connect(account)
+        // Einmal geleert, einmal gefuellt.
+        withTimeout(10_000) { own.version.first { it >= v + 2 } }
+        withTimeout(10_000) { own.sync.first { it == SyncState.Idle } }
+    }
+
+    /** Real-Debrid und der eigene Speicher laufen nebeneinander, keiner raeumt beim anderen auf. */
+    @Test fun realDebridStehtDaneben() = runBlocking {
+        FakeDav().use { cloud ->
+            fake.connected()
+            cloud.files.clear()
+            cloud.files += listOf(
+                "links/Metropolis.1927.1080p.mkv", "torrents/Metropolis.1927.1080p/Metropolis.1927.1080p.mkv",
+                "torrents/Dark.S01.1080p/Dark.S01E01.1080p.mkv",
+            )
+            connect(lib.own, dav.account)
+            connect(lib.debrid, cloud.account)
+            assertEquals("aus zwei Ordnern nur einmal", listOf("Metropolis"), dao.newest(DEBRID_MOVIE, 50, 0).map { it.name })
+            val film = dao.newest(DEBRID_MOVIE, 50, 0).single()
+            assertTrue(film.own)
+            assertEquals("keine Kopie aus dem anderen Speicher", 1, lib.copies(film.key).size)
+            assertTrue(lib.url(Playable(film, null)).startsWith(cloud.server.url("/dav/torrents/").toString()))
+            val dark = dao.newest(DEBRID_SERIES, 50, 0).single()
+            assertTrue(dark.series)
+            assertEquals(1, lib.loadEpisodes(dark).size)
+            assertEquals("dieselbe Serie im anderen Speicher behaelt ihre Folgen", 3, lib.loadEpisodes(dao.newest(OWN_SERIES, 50, 0).single()).size)
+
+            val mine = dao.newest(OWN_MOVIE, 50, 0).size
+            lib.debrid.setOn(false)
+            assertEquals(emptyList<Any>(), dao.newest(DEBRID_MOVIE, 1, 0) + dao.newest(DEBRID_SERIES, 1, 0))
+            assertEquals(mine, dao.newest(OWN_MOVIE, 50, 0).size)
+            assertTrue(lib.own.state.value.visible)
+            lib.signOut()
+            Storage.entries.forEach { assertNull(lib.prefs.storage(it).account) }
+        }
+    }
+
+    @Test fun jederSpeicherBekommtNurSeineAnmeldung() {
+        val servers = List(2) { MockWebServer().apply { start() } }
+        val auth = DavAuth()
+        Storage.entries.zip(servers).forEach { (s, web) -> auth[s] = DavAccount.parse(web.url("/").toString(), s.name, "wort") }
+        val client = OkHttpClient.Builder().addInterceptor(auth).build()
+        fun asked(web: MockWebServer): String? {
+            web.enqueue(MockResponse(body = "x"))
+            client.newCall(Request.Builder().url(web.url("/film.mkv")).build()).execute().close()
+            return web.takeRequest().headers["Authorization"]
+        }
+        Storage.entries.zip(servers).forEach { (s, web) -> assertEquals(Credentials.basic(s.name, "wort", Charsets.UTF_8), asked(web)) }
+        auth[Storage.Debrid] = null
+        assertNull("abgeschaltet geht nichts mehr hinaus", asked(servers[1]))
+        servers.forEach { it.close() }
+    }
+
+    @Test fun realDebridErklaertDasPasswort() = runBlocking {
+        fake.connected()
+        val e = assertThrows(SourceException::class.java) { runBlocking { lib.debrid.connect(DavAccount.parse(dav.address, "ich", "falsch")!!) } }
+        assertTrue(e.message, "WebDAV-Passwort" in e.message)
+        assertFalse(lib.debrid.state.value.visible)
+        for (s in Service.entries) assertThrows(s.label, SourceException::class.java) { s.account("", "ich", "") }
+        assertEquals("dav.real-debrid.com", Service.Debrid.account("", "ich", "wort").base.host)
+    }
+
+    @Test fun nurGleicheDateienFallenZusammen() {
+        fun file(path: String, size: Long) = DavEntry(dav.server.url("/$path"), path, false, size, 0)
+        val got = OwnMedia.once(listOf(file("a/film.mkv", 5), file("b/film.mkv", 6), file("c/film.mkv", 0), file("d/film.mkv", 0), file("film.mkv", 5)))
+        assertEquals("andere Groesse oder unbekannte bleibt", listOf("a/film.mkv", "b/film.mkv", "c/film.mkv", "d/film.mkv"), got.map { it.path })
     }
 
     @Test fun mitKillSwitchNurUeberDasVpn() = runBlocking {
@@ -327,6 +405,73 @@ class OwnScreenTest : UiBase() {
         until("Serienseite") { focused == "Abspielen  S1 F1" }
         press(OK)
         until("spielt vom Speicher") { player.opened.lastOrNull()?.contains("/dav/Serien/Dark/Staffel%201/01%20-%20Geheimnisse.mkv") == true }
+    }
+}
+
+class DebridScreenTest : UiBase() {
+    private val dav = FakeDav()
+    private fun shown(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+
+    @After fun closeDav() = dav.close()
+
+    private fun connect(own: OwnMedia) = runBlocking {
+        val v = own.version.value
+        own.connect(dav.account)
+        withTimeout(10_000) { own.version.first { it >= v + 2 } }
+    }
+
+    @Test fun einrichtenUndEigenerBereich() {
+        runBlocking { fake.connected() }
+        app.switch(Screen.OwnSetup)
+        show()
+        until("Seite") { focused == "Eigene Medien, aus" }
+        press(UP)
+        assertEquals("Eigene Medien", focused)
+        press(RIGHT, OK)
+        until("Reiter") { shown("aus deinem Konto bei Real-Debrid") && focused == "Real-Debrid" }
+        press(DOWN)
+        assertEquals("Real-Debrid, aus", focused)
+        press(OK)
+        until("Formular") { shown("WebDAV-Passwort") }
+        assertFalse("keine Adresse noetig", shown("Adresse"))
+        shot("55-debrid-formular")
+
+        connect(fake.library.debrid)
+        // Die beiden gleich grossen clip.mp4 zaehlen hier als dieselbe Datei.
+        until("verbunden") { shown("3 Filme  ·  1 Serien") }
+        shot("56-debrid-verbunden")
+        rule.runOnUiThread { app.switch(Screen.Debrid) }
+        until("Bereich") { shown("Serien") && focused != "(kein Fokus)" }
+        press(DOWN)
+        until("Serie") { focused == "Dark" }
+        shot("57-debrid")
+        press(OK)
+        until("Serienseite") { focused == "Abspielen  S1 F1" }
+        press(OK)
+        until("spielt von dort") { player.opened.lastOrNull()?.contains("/dav/Serien/Dark/") == true }
+    }
+
+    /** Mehr Bereiche gibt es nicht: Alle muessen auf den Schirm passen. */
+    @Test fun vollesMenuePasst() {
+        runBlocking {
+            fake.connected()
+            fake.library.profiles.add(kids = false)
+        }
+        connect(fake.library.own)
+        connect(fake.library.debrid)
+        app.chosen = true
+        app.switch(Screen.Debrid)
+        show()
+        until("Bereich") { focused != "(kein Fokus)" }
+        press(LEFT)
+        until("Menue") { focused == "Real-Debrid" }
+        settle()
+        shot("58-volles-menue")
+        val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        for (name in listOf("Start", "Eigene Medien", "Real-Debrid", "Einstellungen")) {
+            val b = rule.onNodeWithContentDescription(name).fetchSemanticsNode().let { it.positionInRoot.y to it.size.height }
+            assertTrue("$name bei ${b.first}", b.first >= 0 && b.first + b.second <= screen.height)
+        }
     }
 }
 

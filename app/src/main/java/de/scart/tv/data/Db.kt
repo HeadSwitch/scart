@@ -23,10 +23,13 @@ const val LIVE = 2
 /** Aus dem eigenen WebDAV-Speicher, getrennt von der Quelle. */
 const val OWN_MOVIE = 3
 const val OWN_SERIES = 4
+/** Aus dem Konto bei Real-Debrid, mit eigenem Bereich neben den eigenen Medien. */
+const val DEBRID_MOVIE = 5
+const val DEBRID_SERIES = 6
 
 /**
  * Film, Serie oder Sender. [key] ist bei der Quelle "m", "s" oder "l" plus deren Nummer, bei eigenen Medien
- * "w" oder "v" plus Pruefsumme, bei der eigenen M3U-Liste "p" plus Art und Pruefsumme.
+ * "w" oder "v" plus Pruefsumme, bei Real-Debrid mit einem "r" davor, bei der eigenen M3U-Liste "p" plus Art und Pruefsumme.
  */
 @Entity(indices = [Index("kind", "categoryId", "added"), Index("kind", "added"), Index("fold"), Index("tmdbId")])
 data class Title(
@@ -54,8 +57,9 @@ data class Title(
     /** Kennung in Programmdaten, nur bei Sendern. */
     val epg: String = "",
 ) {
-    val series get() = kind == SERIES || kind == OWN_SERIES
-    val own get() = kind == OWN_MOVIE || kind == OWN_SERIES
+    val series get() = kind == SERIES || kind == OWN_SERIES || kind == DEBRID_SERIES
+    /** Aus einem eigenen Speicher, siehe [Storage]. */
+    val own get() = Storage.entries.any { kind == it.movie || kind == it.series }
     /** Aus einer eigenen M3U-Liste. */
     val listed get() = key.startsWith("p")
 }

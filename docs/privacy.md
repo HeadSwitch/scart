@@ -8,7 +8,7 @@ Your login, history, favorites and PINs stay on your device. Scart sends no devi
 
 | Who | When | What they can see |
 |---|---|---|
-| Your own source (Xtream, M3U, EPG, WebDAV, TorBox) | While you use it | What you open there, and your IP address |
+| Your own source (Xtream, M3U, EPG, WebDAV, TorBox, Real-Debrid) | While you use it | What you open there, and your IP address |
 | TMDB | Only if you enter your own key | Titles you focus on or open, daily trend requests and your IP address |
 | Proton | Only when you press **Check connection** | The IP address you are asking about |
 | GitHub | When Scart starts, at most every six hours, or when you press **Check for updates**. Turn it off under **Settings > Update** | That someone at your IP address looks for updates |
@@ -21,7 +21,7 @@ Pictures come from wherever your source or TMDB keeps them. Those servers see yo
 
 Scart encrypts saved M3U stream addresses on the device. While importing, it temporarily downloads the playlist to the app cache and removes the file after processing. Use HTTPS links when available. With HTTP, people on the network path can read the request.
 
-Scanning WebDAV or TorBox does not send a list of your files to TMDB. With a TMDB key, focusing on a title or opening it can request artwork and details for that title.
+Scanning WebDAV, TorBox or Real-Debrid does not send a list of your files to TMDB. With a TMDB key, focusing on a title or opening it can request artwork and details for that title.
 
 ## Voice search
 

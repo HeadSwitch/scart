@@ -15,13 +15,27 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
-/** Der Bereich "Eigene Medien": aus, bis der Nutzer ihn einschaltet, und getrennt von der Quelle. */
+/**
+ * Ein Speicher mit eigenem Bereich im Menue. Beide laufen unabhaengig voneinander, mit eigenem Zugang und eigenen Titeln.
+ * [mark] steht vor den Schluesseln der Titel, damit dieselbe Datei in beiden nicht zusammenfaellt.
+ */
+enum class Storage(
+    val movie: Int, val series: Int, internal val mark: String,
+    internal val loading: Int, internal val failed: Int, internal val wrong: Int, internal val refused: Int,
+) {
+    /** TorBox oder ein anderer Speicher mit WebDAV. */
+    Own(OWN_MOVIE, OWN_SERIES, "", R.string.loading_own, R.string.own_failed, R.string.login_wrong, R.string.dav_refused),
+    Debrid(DEBRID_MOVIE, DEBRID_SERIES, "r", R.string.loading_debrid, R.string.debrid_failed, R.string.debrid_wrong, R.string.debrid_refused),
+}
+
+/** Die Titel eines [Storage]: aus, bis der Nutzer den Bereich einschaltet, und getrennt von der Quelle. */
 class OwnMedia(
+    val storage: Storage,
     private val library: Library,
     private val db: ScartDb,
     private val http: OkHttpClient,
     private val auth: DavAuth,
-    private val prefs: Prefs,
+    prefs: Prefs,
     private val scope: CoroutineScope,
     private val now: () -> Long,
 ) {
@@ -31,7 +45,8 @@ class OwnMedia(
     }
 
     private val dao = db.dao()
-    private val _state = MutableStateFlow(State(prefs.ownOn, prefs.dav))
+    private val saved = prefs.storage(storage)
+    private val _state = MutableStateFlow(State(saved.on, saved.account))
     val state: StateFlow<State> = _state
     private val _sync = MutableStateFlow<SyncState>(SyncState.Idle)
     val sync: StateFlow<SyncState> = _sync
@@ -45,7 +60,7 @@ class OwnMedia(
 
     /** Ausgeschaltet gehen auch keine Zugangsdaten mehr hinaus. */
     private fun apply(s: State) {
-        auth.account = s.account.takeIf { s.on }
+        auth[storage] = s.account.takeIf { s.on }
         _state.value = s
     }
 
@@ -53,23 +68,23 @@ class OwnMedia(
     suspend fun connect(account: DavAccount) {
         val old = _state.value
         stop()
-        auth.account = account
+        auth[storage] = account
         try {
-            Dav(http, account.base).check()
+            Dav(http, account.base, storage).check()
         } catch (e: Exception) {
             apply(old)
             throw e
         }
         withContext(Dispatchers.IO) { clear() }
-        prefs.dav = account
-        prefs.ownOn = true
+        saved.account = account
+        saved.on = true
         apply(State(true, account))
         refresh()
     }
 
     /** Aus nimmt den Bereich samt Titeln weg. Zugang, Verlauf und Favoriten bleiben fuer spaeter. */
     suspend fun setOn(on: Boolean) {
-        prefs.ownOn = on
+        saved.on = on
         if (!on) {
             stop()
             withContext(Dispatchers.IO) { clear() }
@@ -80,12 +95,12 @@ class OwnMedia(
 
     suspend fun forget() {
         setOn(false)
-        prefs.dav = null
+        saved.account = null
         apply(State(false, null))
     }
 
     fun refreshIfOld() {
-        if (now() - prefs.ownSync > MAX_AGE) refresh()
+        if (now() - saved.sync > MAX_AGE) refresh()
     }
 
     fun refresh() {
@@ -94,14 +109,14 @@ class OwnMedia(
         job = scope.launch {
             try {
                 load(account)
-                prefs.ownSync = now()
+                saved.sync = now()
                 _sync.value = SyncState.Idle
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SourceException) {
                 _sync.value = SyncState.Failed(e.text)
             } catch (e: Exception) {
-                _sync.value = SyncState.Failed(msg(R.string.own_failed))
+                _sync.value = SyncState.Failed(msg(storage.failed))
             }
         }
     }
@@ -113,20 +128,21 @@ class OwnMedia(
 
     private fun clear() {
         db.runInTransaction {
-            for (kind in listOf(OWN_MOVIE, OWN_SERIES)) {
+            for (kind in listOf(storage.movie, storage.series)) {
                 dao.dropEpisodesOf(kind)
                 dao.dropTwins(kind)
                 dao.dropOldTitles(kind, -1)
             }
         }
-        prefs.ownSync = 0
+        saved.sync = 0
         _version.update { it + 1 }
     }
 
     private suspend fun load(account: DavAccount) {
-        _sync.value = SyncState.Running(msg(R.string.loading_own))
-        val files = Dav(http, account.base).videos { if (it > 0) _sync.value = SyncState.Running(msg(R.string.loading_count, msg(R.string.loading_own), it)) }
-        val (titles, episodes) = withContext(Dispatchers.Default) { sort(files, now()) }
+        val what = msg(storage.loading)
+        _sync.value = SyncState.Running(what)
+        val files = Dav(http, account.base, storage).videos { if (it > 0) _sync.value = SyncState.Running(msg(R.string.loading_count, what, it)) }
+        val (titles, episodes) = withContext(Dispatchers.Default) { sort(if (storage == Storage.Debrid) once(files) else files, now(), storage) }
         // Poster aus frueheren Durchlaeufen gleich mitnehmen, sonst sind sie bei jedem Auffrischen kurz weg.
         val dressed = titles.chunked(400).flatMap { batch ->
             val pictures = dao.pictures(batch.map { it.key }).associateBy { it.titleKey }
@@ -135,14 +151,14 @@ class OwnMedia(
         withContext(Dispatchers.IO) {
             val gen = dressed.firstOrNull()?.gen ?: -1
             db.runInTransaction {
-                dao.dropEpisodesOf(OWN_SERIES)
+                dao.dropEpisodesOf(storage.series)
                 dressed.chunked(500).forEach(dao::putTitles)
                 episodes.chunked(500).forEach(dao::putEpisodes)
-                dao.dropOldTitles(OWN_MOVIE, gen)
-                dao.dropOldTitles(OWN_SERIES, gen)
+                dao.dropOldTitles(storage.movie, gen)
+                dao.dropOldTitles(storage.series, gen)
             }
         }
-        library.regroup(OWN_MOVIE)
+        library.regroup(storage.movie)
         _version.update { it + 1 }
     }
 
@@ -151,24 +167,32 @@ class OwnMedia(
 
         private fun hash(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(10).joinToString("") { "%02x".format(it) }
 
+        /**
+         * Dieselbe Datei kann bei Real-Debrid in mehreren Ordnern stehen. Es bleibt die mit den meisten Ordnern darueber:
+         * Deren Namen helfen beim Erkennen.
+         */
+        internal fun once(files: List<DavEntry>): List<DavEntry> =
+            files.sortedWith(compareByDescending<DavEntry> { f -> f.path.count { it == '/' } }.thenBy { it.path })
+                .distinctBy { if (it.size > 0) it.path.substringAfterLast('/') to it.size else it.path }
+
         /** Teilt Dateien in Filme und Serien. Der Schluessel haengt nur am Pfad, damit der Verlauf ein Auffrischen uebersteht. */
-        internal fun sort(files: List<DavEntry>, gen: Long): Pair<List<Title>, List<Episode>> {
+        internal fun sort(files: List<DavEntry>, gen: Long, storage: Storage = Storage.Own): Pair<List<Title>, List<Episode>> {
             val parsed = files.map { it to OwnNames.parse(it.path) }
-            val movies = parsed.filter { it.second.season == null }.map { (f, n) -> title(OWN_MOVIE, "w" + hash(f.path), n, f, gen).copy(path = f.url.toString()) }
+            val movies = parsed.filter { it.second.season == null }.map { (f, n) -> title(storage.movie, storage.mark + "w" + hash(f.path), n, f, gen).copy(path = f.url.toString()) }
             val episodes = ArrayList<Episode>()
             val shows = parsed.filter { it.second.season != null }.groupBy { (_, n) -> Names.fold(n.name).ifEmpty { n.name.lowercase() } }.map { (fold, list) ->
-                val key = "v" + hash(fold)
+                val key = storage.mark + "v" + hash(fold)
                 // Gleiche Folge mehrfach: die groesste Datei ist meist die beste.
                 list.groupBy { (_, n) -> n.season to n.number }.values.forEach { same ->
                     val (f, n) = same.maxBy { it.first.size }
                     episodes += Episode(
-                        "f" + hash(f.path), key, 0, n.season!!, n.number!!, n.episode.orEmpty(), null, null, null, "", f.url.toString(),
+                        storage.mark + "f" + hash(f.path), key, 0, n.season!!, n.number!!, n.episode.orEmpty(), null, null, null, "", f.url.toString(),
                     )
                 }
                 val (newest, _) = list.maxBy { it.first.modified }
                 // Ordner heissen oft "Dark", Dateien "dark": der schoener geschriebene Name gewinnt.
                 val best = list.map { it.second }.maxBy { n -> n.name.count(Char::isUpperCase) }
-                title(OWN_SERIES, key, best.copy(year = list.firstNotNullOfOrNull { it.second.year }), newest, gen)
+                title(storage.series, key, best.copy(year = list.firstNotNullOfOrNull { it.second.year }), newest, gen)
             }
             return movies + shows to episodes
         }

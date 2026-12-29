@@ -71,7 +71,7 @@ import de.scart.tv.R
 import de.scart.tv.data.LIVE
 import de.scart.tv.data.Library
 import de.scart.tv.data.MOVIE
-import de.scart.tv.data.OWN_MOVIE
+import de.scart.tv.data.OwnMedia
 import de.scart.tv.data.Profile
 import de.scart.tv.data.SERIES
 import de.scart.tv.data.SyncState
@@ -103,6 +103,7 @@ sealed interface Screen {
     /** Eigene M3U-Liste und Programmdaten. */
     data object Lists : Screen
     data object Own : Screen
+    data object Debrid : Screen
     data object OwnSetup : Screen
     /** "Wer schaut?" */
     data object Profiles : Screen
@@ -120,7 +121,7 @@ sealed interface Screen {
  * ist es oft dasselbe Bild, das sonst blinken wuerde. Im Player laeuft Video, dort blendet nichts.
  */
 private val Screen.arrives get() = this is Screen.Play || this is Screen.Detail ||
-    this in listOf(Screen.Home, Screen.Movies, Screen.Series, Screen.Live, Screen.Own)
+    this in listOf(Screen.Home, Screen.Movies, Screen.Series, Screen.Live, Screen.Own, Screen.Debrid)
 
 /** Wie weit das Menue offen ist, 0 bis 1. */
 val LocalSlide = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
@@ -228,8 +229,16 @@ class Ui(
     }
 }
 
-private class MenuItem(val screen: Screen, private val nameId: Int, val icon: ImageVector) {
-    val name get() = tr(nameId)
+private class MenuItem(val screen: Screen, private val nameId: Int?, val icon: ImageVector) {
+    /** Ohne eigenen Text ist es der Name eines Dienstes, der in jeder Sprache gleich heisst. */
+    val name get() = nameId?.let { tr(it) } ?: Service.Debrid.label
+}
+
+/** Der Speicher hinter einem Bereich, null bei allen anderen Ansichten. */
+private fun Library.behind(screen: Screen): OwnMedia? = when (screen) {
+    Screen.Own -> own
+    Screen.Debrid -> debrid
+    else -> null
 }
 
 private val MENU = listOf(
@@ -239,6 +248,7 @@ private val MENU = listOf(
     MenuItem(Screen.Series, R.string.series, Icons.Series),
     MenuItem(Screen.Live, R.string.live_tv, Icons.Live),
     MenuItem(Screen.Own, R.string.own_media, Icons.Folder),
+    MenuItem(Screen.Debrid, null, Icons.Cloud),
     MenuItem(Screen.Favorites, R.string.favorites, Icons.Heart),
     MenuItem(Screen.Profiles, R.string.profiles, Icons.Person),
     MenuItem(Screen.Vpn, R.string.vpn, Icons.Shield),
@@ -258,9 +268,10 @@ fun ScartRoot(app: Ui) {
         val guard by app.vpn.guard.state.collectAsState()
         val lists by app.library.lists.state.collectAsState()
         val owned by app.library.own.state.collectAsState()
-        // Eine M3U-Liste oder der eigene Speicher allein reicht auch.
+        val debrid by app.library.debrid.state.collectAsState()
+        // Eine M3U-Liste oder ein eigener Speicher allein reicht auch.
         val onlyOwn = account == null && lists.m3u == null
-        val source = !onlyOwn || owned.visible
+        val source = !onlyOwn || owned.visible || debrid.visible
         LaunchedEffect(source) {
             if (!source) app.welcome.go(WelcomeStep.Hello) else {
                 app.showLists = false
@@ -276,7 +287,7 @@ fun ScartRoot(app: Ui) {
             }
         }
         // Ohne Anbieter waere die Startseite leer, dann beginnt es bei den eigenen Dateien.
-        LaunchedEffect(onlyOwn) { if (onlyOwn && app.place.screen == Screen.Home) app.switch(Screen.Own) }
+        LaunchedEffect(onlyOwn) { if (onlyOwn && app.place.screen == Screen.Home) app.switch(if (owned.visible) Screen.Own else Screen.Debrid) }
         // Solange unbekannt ist, wer schaut, bleibt der Schirm leer.
         val all = remember { app.library.profiles.all }.collectAsState(null).value ?: return@Box
         val me = all.find { it.active } ?: all.first()
@@ -296,7 +307,7 @@ fun ScartRoot(app: Ui) {
         val held = guard.blocked && !place.screen.offline
         LaunchedEffect(guard.blocked) { if (!guard.blocked) {
             app.library.refreshIfOld()
-            app.library.own.refreshIfOld()
+            app.library.storages.forEach { it.refreshIfOld() }
             app.updater.checkIfOld()
         } }
         val hasMenu = held || place.screen !is Screen.Detail && place.screen !is Screen.Play && place.screen != Screen.Guide
@@ -321,7 +332,8 @@ fun ScartRoot(app: Ui) {
                 Screen.Update -> UpdateScreen(app)
                 Screen.Categories -> CategoriesScreen(app)
                 Screen.Lists -> ListsScreen(app)
-                Screen.Own -> OwnScreen(app)
+                Screen.Own -> OwnScreen(app, app.library.own)
+                Screen.Debrid -> OwnScreen(app, app.library.debrid)
                 Screen.OwnSetup -> OwnSetupScreen(app)
                 Screen.Profiles -> ProfileChooser(app, all, start = false)
                 Screen.ProfileSetup -> ProfileSetupScreen(app, all)
@@ -347,7 +359,7 @@ fun ScartRoot(app: Ui) {
                     }
                 },
             )
-            SideMenu(app, slide, all.size > 1) { screen -> !me.kids || !screen.grownUps && (screen != Screen.Own || allowed.any { it.kind == OWN_MOVIE }) }
+            SideMenu(app, slide, all.size > 1) { screen -> !me.kids || !screen.grownUps && app.library.behind(screen).let { own -> own == null || allowed.any { it.kind == own.storage.movie } } }
         }
     }
 }
@@ -365,6 +377,7 @@ private fun SideMenu(app: Ui, progress: State<Float>, several: Boolean, open: (S
     val manager = LocalFocusManager.current
     val sync by app.library.sync.collectAsState()
     val own by app.library.own.state.collectAsState()
+    val debrid by app.library.debrid.state.collectAsState()
     val current = app.places.first().screen
     val guard by app.vpn.guard.state.collectAsState()
     val online by app.updater.online.collectAsState()
@@ -382,8 +395,11 @@ private fun SideMenu(app: Ui, progress: State<Float>, several: Boolean, open: (S
             .focusProperties { onEnter = { app.menu.requestFocus() } }
             .focusGroup(),
     ) {
-        Column(Modifier.fillMaxHeight().padding(start = 20.dp), Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
-            val items = MENU.filter { (it.screen != Screen.Own || own.visible) && (it.screen != Screen.Profiles || several) && open(it.screen) }
+        val items = MENU.filter {
+            (it.screen != Screen.Own || own.visible) && (it.screen != Screen.Debrid || debrid.visible) && (it.screen != Screen.Profiles || several) && open(it.screen)
+        }
+        // Mit allen Bereichen wird es in der Hoehe eng, dann ruecken sie etwas zusammen.
+        Column(Modifier.fillMaxHeight().padding(start = 20.dp), Arrangement.spacedBy(if (items.size > 10) 4.dp else 8.dp, Alignment.CenterVertically)) {
             items.forEach { item ->
                 if (item === items.find { it.screen in LOWER }) Spacer(Modifier.height(16.dp))
                 val selected = item.screen == current

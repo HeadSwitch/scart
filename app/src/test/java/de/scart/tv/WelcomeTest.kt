@@ -166,6 +166,9 @@ class WelcomeTest : UiBase() {
             until("Speicher") { focused == "Am Handy eintippen" && shown("E-Mail bei TorBox") }
             shot("01-schritt-torbox")
             press(UP, RIGHT, OK)
+            until("Real-Debrid") { shown("WebDAV-Passwort") && !shown("Adresse") }
+            shot("01-schritt-debrid")
+            press(RIGHT, OK)
             until("WebDAV") { shown("Adresse") }
             press(DOWN, DOWN)
             fill("Adresse", dav.address)

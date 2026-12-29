@@ -43,7 +43,7 @@ Works on Fire TV devices with Fire OS 6 or newer, but not on the newest sticks w
 ## Good to know
 
 Scart is only a player. It comes without any movies, shows or channels. You connect what you already use: an Xtream login,
-an M3U list, WebDAV storage or a TorBox account.
+an M3U list, WebDAV storage, or a TorBox or Real-Debrid account.
 
 <sub>[What's new](https://github.com/HeadSwitch/scart/releases) · [Privacy](docs/privacy.md) · [For developers](docs/developers.md) · [GPL-3.0](LICENSE) · [Licenses](docs/licenses.md)<br>Movie pictures drawn for Scart, channels made up. Uses the TMDB API but is not endorsed or certified by TMDB.
 Scart is not affiliated with Amazon. Fire TV is a trademark of Amazon.com, Inc. or its affiliates.</sub>
