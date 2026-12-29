@@ -51,7 +51,7 @@ main { overflow-x: clip }
 .stage { position: relative; display: grid; grid-template-columns: minmax(300px, 27rem) minmax(0, 1fr); gap: clamp(36px, 4.6vw, 96px); padding: 0 var(--edge) }
 .room { grid-area: 1 / 2; position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; align-content: center; justify-items: end; padding-top: 34px }
 .story { grid-area: 1 / 1; position: relative; z-index: 1 }
-.set { position: relative; width: min(100%, (100svh - 180px) * 16 / 9) }
+.set { position: relative; width: min(100%, (100svh - 180px) * 16 / 9); container-type: inline-size }
 .chapter { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 84px 0 }
 .chapter p { margin-top: 1.25rem; font-size: 1.125rem; max-width: 27rem }
 .chapter .small { font-size: .9375rem }
@@ -117,7 +117,7 @@ footer p { max-width: 46rem }
   .stage { display: block }
   .room { height: auto; padding: 6px 0 14px; z-index: 2; background: var(--ink); margin: 0 calc(var(--edge) * -1); padding-inline: 10px; justify-items: center }
   .room::after { content: ""; position: absolute; inset: 100% 0 auto; height: 28px; background: linear-gradient(var(--ink), transparent); pointer-events: none }
-  .set { width: min(100%, 62svh); container-type: inline-size }
+  .set { width: min(100%, 74svh) }
   .under { margin-top: 12px; padding: 0 calc(var(--edge) - 10px); font-size: .875rem }
   .remote button { width: 42px; height: 42px }
   .chapter { min-height: 66svh; padding: 34px 0; scroll-margin-top: calc(56vw + 70px) }
@@ -133,8 +133,10 @@ footer p { max-width: 46rem }
   .code { margin-top: 10px }
 }
 /* Neben den Tasten ist zu wenig Platz fuer den Hinweis: dann stehen sie allein in der Mitte. */
-@container (min-width: 361px) and (max-width: 560px) { .under p { max-width: 8rem; line-height: 1.35 } .remote button { width: 38px } }
-@container (max-width: 330px) { .under { justify-content: center } .under p { display: none } }
+@container (max-width: 560px) { .under p { max-width: 8rem; line-height: 1.35 } .remote button { width: 38px } }
+@container (max-width: 340px) { .under { justify-content: center } .under p { display: none } }
+/* Mit Maus ist der Hinweis laenger. */
+@media (hover: hover) { @container (max-width: 430px) { .under { justify-content: center } .under p { display: none } } }
 @media (max-width: 520px) { .inputs { grid-template-columns: 1fr } .under p { max-width: 8rem; line-height: 1.35 } .remote button { width: 38px } }
 @media (max-width: 360px) { .under { justify-content: center } .under p { display: none } }
 @media (max-height: 640px) and (min-width: 900px) { .room { padding-top: 48px } .set { width: min(100%, (100svh - 150px) * 16 / 9) } .under { margin-top: 17px } .chapter { padding: 60px 0 } .bar { padding-block: 10px } }
