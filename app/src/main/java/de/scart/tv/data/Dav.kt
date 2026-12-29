@@ -26,17 +26,28 @@ import okhttp3.Response
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 
-/** Zugang zu einem WebDAV-Speicher. */
-data class DavAccount(val base: HttpUrl, val user: String, val pass: String) {
+/** Zugang zu einem eigenen Speicher oder Server. */
+sealed interface OwnAccount {
+    val base: HttpUrl
+    /** Name des Dienstes, null bei einem eigenen WebDAV-Speicher. */
+    val service: String?
+    /** So heisst der Speicher in Meldungen. */
+    val name get() = service ?: base.host
+
     /** Liegt [url] in diesem Speicher? Nur dorthin gehen die Zugangsdaten. */
     fun covers(url: HttpUrl) = url.scheme == base.scheme && url.host == base.host && url.port == base.port &&
         url.encodedPath.startsWith(base.encodedPath)
 
-    /** So heisst der Speicher in Meldungen. */
-    val name get() = service ?: base.host
+    /** Die Anfrage samt Anmeldung. */
+    fun sign(r: Request): Request
+}
 
-    /** Name des Dienstes, null bei einem eigenen Server. */
-    val service get() = SERVICES[base.host]
+/** Zugang zu einem WebDAV-Speicher. */
+data class DavAccount(override val base: HttpUrl, val user: String, val pass: String) : OwnAccount {
+    override val service get() = SERVICES[base.host]
+
+    override fun sign(r: Request): Request =
+        if (user.isEmpty()) r else r.newBuilder().header("Authorization", Credentials.basic(user, pass, Charsets.UTF_8)).build()
 
     // Damit Zugangsdaten nicht versehentlich in Protokollen landen.
     override fun toString() = "DavAccount(${base.host})"
@@ -65,17 +76,16 @@ data class DavAccount(val base: HttpUrl, val user: String, val pass: String) {
  * Leitet ein Speicher auf einen anderen Rechner um, laesst OkHttp sie dabei weg.
  */
 class DavAuth : Interceptor {
-    private val accounts = ConcurrentHashMap<Storage, DavAccount>()
+    private val accounts = ConcurrentHashMap<Storage, OwnAccount>()
 
-    operator fun set(storage: Storage, account: DavAccount?) {
+    operator fun set(storage: Storage, account: OwnAccount?) {
         if (account == null) accounts.remove(storage) else accounts[storage] = account
     }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val r = chain.request()
-        val a = accounts.values.firstOrNull { it.user.isNotEmpty() && it.covers(r.url) }
-        if (a == null || r.header("Authorization") != null) return chain.proceed(r)
-        return chain.proceed(r.newBuilder().header("Authorization", Credentials.basic(a.user, a.pass, Charsets.UTF_8)).build())
+        if (r.header("Authorization") != null) return chain.proceed(r)
+        return chain.proceed(accounts.values.firstOrNull { it.covers(r.url) }?.sign(r) ?: r)
     }
 }
 

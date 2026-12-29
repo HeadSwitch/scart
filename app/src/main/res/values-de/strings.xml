@@ -175,7 +175,6 @@
     <string name="own_series">Eigene Serien</string>
     <string name="own_text">Ein eigener Bereich im Menü für Videos aus deinem Speicher, zum Beispiel TorBox, ein NAS oder eine Cloud mit WebDAV.</string>
     <string name="own_names">Filme und Serien erkennt Scart am Dateinamen, etwa \"Dune (2021)\" oder \"Dark S01E03\". Bilder kommen von TMDB.</string>
-    <string name="own_switch">Eigene Medien, %1$s</string>
     <string name="own_show">Bereich im Menü zeigen</string>
     <string name="own_other">Anderer Speicher (WebDAV)</string>
     <string name="own_mail">E-Mail bei TorBox</string>
@@ -194,6 +193,30 @@
     <string name="premiumize_pin">PIN (API-Schlüssel)</string>
     <string name="premiumize_missing">Bitte Kundennummer und PIN angeben.</string>
     <string name="premiumize_help">Kundennummer und PIN, auch API-Schlüssel genannt, stehen auf premiumize.me in deinem Konto.</string>
+    <string name="server">Medienserver</string>
+    <string name="server_text">Die Filme und Serien von deinem eigenen Server mit Jellyfin, Emby oder Plex, in einem eigenen Bereich im Menü.</string>
+    <string name="server_help">Nimm dieselbe Adresse und Anmeldung wie im Browser. Zu Hause reicht so etwas wie 192.168.0.10. Scart gleicht deine Stelle mit dem Server ab, so geht es am Handy dort weiter.</string>
+    <string name="server_missing">Bitte die Adresse deines Servers und deinen Benutzernamen angeben.</string>
+    <string name="example_server">192.168.0.10</string>
+    <string name="server_empty">Auf deinem Server liegen noch keine Filme oder Serien.</string>
+    <string name="server_expired">%1$s nimmt diese Anmeldung nicht mehr an. Bitte entferne den Zugang und verbinde ihn neu.</string>
+    <string name="server_none">Unter dieser Adresse gibt es keinen Server mit %1$s.</string>
+    <string name="server_error">%1$s meldet einen Fehler (%2$d).</string>
+    <string name="server_down">%1$s ist nicht erreichbar. Läuft der Server, und ist er im selben Netz?</string>
+    <string name="server_no_https">Keine sichere Verbindung (HTTPS) zu %1$s möglich. Versuche es zu Hause mit http:// vor der Adresse.</string>
+    <string name="plex_start">Mit Plex verbinden</string>
+    <string name="plex_start_text">Du meldest dich am Handy an, Scart findet deinen Server</string>
+    <string name="plex_help">Du meldest dich auf plex.tv an. Dein Passwort sieht Scart nie, und den Server findet es selbst. Deine Stelle bleibt mit Plex abgeglichen.</string>
+    <string name="plex_open">plex.tv/link öffnen</string>
+    <string name="plex_open_text">QR-Code scannen oder die Adresse am Handy eintippen.</string>
+    <string name="plex_sign_in">Anmelden und Code eingeben</string>
+    <string name="plex_sign_in_text">Mit deinem Plex-Konto, auf der Seite von Plex.</string>
+    <string name="plex_wait">Fertig</string>
+    <string name="plex_wait_text">Scart merkt es und macht von selbst weiter.</string>
+    <string name="plex_choose">Welchen Server möchtest du nutzen?</string>
+    <string name="plex_connecting">Verbindung mit %1$s</string>
+    <string name="plex_late">Der Code ist abgelaufen. Bitte versuche es noch einmal.</string>
+    <string name="plex_no_server">In diesem Konto gibt es keinen Plex-Server.</string>
     <string name="debrid_open">Konto bei %1$s öffnen</string>
     <string name="debrid_empty">In deinem Konto bei %1$s liegen keine Videos.</string>
 
@@ -505,7 +528,7 @@
     <string name="welcome_m3u">M3U-Link</string>
     <string name="welcome_m3u_text">Eine Liste als Internetadresse, auch mit EPG</string>
     <string name="welcome_only_own">Nur eigene Dateien</string>
-    <string name="welcome_only_own_text">Von TorBox, einem Debrid-Dienst oder WebDAV</string>
+    <string name="welcome_only_own_text">Vom Medienserver, Debrid-Dienst, TorBox oder WebDAV</string>
     <string name="welcome_phone">Am Handy eintippen</string>
     <string name="welcome_phone_text">Am einfachsten: QR-Code scannen, ausfüllen, senden</string>
     <string name="welcome_phone_intro">Deine Angaben gehen verschlüsselt direkt an deinen Fernseher und sonst nirgendwohin.</string>

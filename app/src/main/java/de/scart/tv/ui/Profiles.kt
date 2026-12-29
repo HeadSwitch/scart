@@ -385,8 +385,7 @@ fun AllowedScreen(app: Ui, id: Int) {
     var rows by remember { mutableStateOf<List<AllowedRow>?>(null) }
     val list = rememberLazyListState()
     val tab = remember { FocusRequester() }
-    val own by lib.own.state.collectAsState()
-    val debrid by lib.debrid.state.collectAsState()
+    val areas = lib.storages.associate { it.storage to it.state.collectAsState().value }.filterValues { it.visible }
     val allowed by remember { lib.dao.allowed(id) }.collectAsState(emptyList())
     LaunchedEffect(Unit) { if (app.claimFocus()) tab.requestFocus() }
     LaunchedEffect(kind) {
@@ -398,6 +397,12 @@ fun AllowedScreen(app: Ui, id: Int) {
         rows = rows?.map { if (it.id in ids) it.copy(allowed = on) else it }
         app.background.launch { lib.profiles.allow(id, kind, ids, on) }
     }
+    @Composable fun Areas() = areas.forEach { (s, state) ->
+        val on = allowed.any { it.kind == s.movie }
+        Pill(s.title(state) + ", " + tr(if (on) R.string.on else R.string.off), {
+            app.background.launch { listOf(s.movie, s.series).forEach { lib.profiles.allow(id, it, listOf(""), !on) } }
+        }, icon = s.icon)
+    }
     val all = rows.orEmpty()
     Column(Modifier.fillMaxSize().padding(start = Rail + 12.dp, top = 28.dp, end = Edge)) {
         Txt(tr(R.string.allowed), size = 24.sp, weight = FontWeight.Bold)
@@ -406,18 +411,14 @@ fun AllowedScreen(app: Ui, id: Int) {
                 Pill(name, { kind = k }, if (k == kind) Modifier.focusRequester(tab) else Modifier, selected = k == kind)
             }
             Spacer(Modifier.weight(1f))
-            for (s in Storage.entries) if ((if (s == Storage.Debrid) debrid else own).visible) {
-                val on = allowed.any { it.kind == s.movie }
-                val state = tr(if (on) R.string.on else R.string.off)
-                Pill(if (s == Storage.Debrid) debrid.debridName + ", " + state else tr(R.string.own_switch, state), {
-                    app.background.launch { listOf(s.movie, s.series).forEach { lib.profiles.allow(id, it, listOf(""), !on) } }
-                }, icon = if (s == Storage.Debrid) Icons.Cloud else Icons.Folder)
-            }
+            if (areas.size < 3) Areas()
             if (all.isNotEmpty()) {
                 val some = all.any { it.allowed }
                 Pill(tr(if (some) R.string.block_all else R.string.allow_all), { allow(all.mapTo(HashSet()) { it.id }, !some) })
             }
         }
+        // Zu dritt passen sie nicht mehr daneben.
+        if (areas.size > 2) Row(Modifier.padding(top = 10.dp).focusGroup(), Arrangement.spacedBy(10.dp)) { Areas() }
         Txt(tr(R.string.allowed_help), Modifier.padding(top = 14.dp, bottom = 8.dp), size = 13.sp, color = Dim)
         val first = remember(kind) { FocusRequester() }
         LazyColumn(Modifier.fillMaxSize().focusRestorer(first), list, contentPadding = PaddingValues(bottom = 60.dp)) {

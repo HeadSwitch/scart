@@ -16,7 +16,7 @@ A free player for your Fire TV. No ads, no [tracking](docs/privacy.md), no accou
 <tr><td width="28%"><b>Keep watching</b></td><td>Every movie and episode goes on at the same second. The next episode follows by itself.</td></tr>
 <tr><td><b>TV guide</b></td><td>What is on now and later, up to 36 hours ahead if your source offers it.</td></tr>
 <tr><td><b>Search</b></td><td>Movies, shows and channels at once. Type, or say the title into your phone.</td></tr>
-<tr><td><b>Your own files</b></td><td>Connect Real-Debrid, TorBox or any WebDAV storage. Real-Debrid gets its own place in the menu.</td></tr>
+<tr><td><b>Your own files</b></td><td>Connect Jellyfin, Emby or Plex, a debrid service, TorBox or any WebDAV storage. Each gets its own place in the menu.</td></tr>
 <tr><td><b>Profiles</b></td><td>Everyone keeps their own favorites and history. Kids only see what you allow.</td></tr>
 <tr><td><b>VPN</b></td><td>Bring your own. With the kill switch on, Scart stops if the VPN drops.</td></tr>
 <tr><td><b>Four seasons</b></td><td>Scart changes its look with the year, if you like.</td></tr>
@@ -44,7 +44,7 @@ Works on Fire TV devices with Fire OS 6 or newer, but not on the newest sticks w
 ## Good to know
 
 Scart is only a player. It comes without any movies, shows or channels. You connect what you already use: an Xtream login,
-an M3U list, WebDAV storage, or an account with TorBox, Real-Debrid, AllDebrid or Premiumize.
+an M3U list, a Jellyfin, Emby or Plex server, WebDAV storage, or an account with TorBox, Real-Debrid, AllDebrid or Premiumize.
 
 <sub>[What's new](https://github.com/HeadSwitch/scart/releases) · [Privacy](docs/privacy.md) · [For developers](docs/developers.md) · [GPL-3.0](LICENSE) · [Licenses](docs/licenses.md)<br>Movie pictures drawn for Scart, channels made up. Uses the TMDB API but is not endorsed or certified by TMDB.
 Scart is not affiliated with Amazon. Fire TV is a trademark of Amazon.com, Inc. or its affiliates.</sub>

@@ -128,7 +128,7 @@ fun Step(number: Int, title: String, text: String) = Row(horizontalArrangement =
 fun qrMatrix(text: String): BitMatrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0))
 
 @Composable
-private fun QrCode(text: String) {
+internal fun QrCode(text: String) {
     val m = remember(text) { qrMatrix(text) }
     Canvas(Modifier.size(212.dp).semantics { contentDescription = tr(R.string.qr_code) }) {
         // Ganze Pixel je Kaestchen, sonst entstehen helle Fugen.

@@ -12,7 +12,7 @@ Scart asks a few short questions, one at a time:
 1. **VPN:** set one up right away or continue without.
 2. **Source:** the login from your provider (Xtream), an M3U link, or only your own files.
 3. **Pictures:** a free key from [themoviedb.org](https://www.themoviedb.org) adds title logos, backdrops, cast and the top 10. You can skip it.
-4. **Your own files:** TorBox, a debrid service or any storage with WebDAV, if you like.
+4. **Your own files:** a media server (Jellyfin, Emby, Plex), a debrid service, TorBox or any storage with WebDAV, if you like.
 
 The easiest way to enter things is **Type on your phone**: scan the QR code, fill in the fields and send. On the TV, choose a line and
 press OK to type. Everything can be changed later in the settings.
@@ -103,6 +103,22 @@ press the button.
 
 Turn it on under **Settings > My media** and connect WebDAV or TorBox. Scart recognizes files by name, for example
 `Dune (2021).mkv` or `Dark S01E03.mkv`.
+
+### Jellyfin, Emby and Plex
+
+Your own media server gets its own menu section. Choose **Settings > My media > Media server** and turn it on.
+
+- **Jellyfin and Emby:** enter the address you use in the browser, your username and your password. At home, `192.168.0.10` is enough, Scart
+  adds the usual port 8096. From outside, Scart uses HTTPS unless you type `http://` yourself.
+- **Plex:** choose **Connect Plex**, open [plex.tv/link](https://plex.tv/link) on your phone and enter the code. Scart finds your server.
+
+Scart plays the original file and never asks the server to convert it. If your Fire TV cannot play a format, it says so. Subtitles in
+separate files are not shown.
+
+Your place stays in sync: stop on the TV and continue on your phone, or the other way round. This works for the profile that connected the
+server. The others keep their own history in Scart. Scart asks the server for news at most every 30 minutes, or when you choose **Refresh now**.
+
+With the kill switch on, a server in your home network cannot be reached.
 
 ### Real-Debrid, AllDebrid and Premiumize
 

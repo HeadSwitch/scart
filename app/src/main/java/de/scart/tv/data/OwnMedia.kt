@@ -13,11 +13,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 
 /**
- * Ein Speicher mit eigenem Bereich im Menue. Beide laufen unabhaengig voneinander, mit eigenem Zugang und eigenen Titeln.
- * [mark] steht vor den Schluesseln der Titel, damit dieselbe Datei in beiden nicht zusammenfaellt.
+ * Ein Speicher mit eigenem Bereich im Menue. Alle laufen unabhaengig voneinander, mit eigenem Zugang und eigenen Titeln.
+ * [mark] steht vor den Schluesseln der Titel, damit dieselbe Datei in zweien nicht zusammenfaellt.
  */
 enum class Storage(
     val movie: Int, val series: Int, internal val mark: String,
@@ -27,6 +28,8 @@ enum class Storage(
     Own(OWN_MOVIE, OWN_SERIES, "", R.string.loading_own, R.string.own_failed, R.string.login_wrong, R.string.dav_refused),
     /** Real-Debrid, AllDebrid oder Premiumize, immer eins davon. */
     Debrid(DEBRID_MOVIE, DEBRID_SERIES, "r", R.string.loading_debrid, R.string.debrid_failed, R.string.debrid_wrong, R.string.debrid_refused),
+    /** Jellyfin, Emby oder Plex. Dort setzt [ServerAccount.mark] die Schluessel. */
+    Server(SERVER_MOVIE, SERVER_SERIES, "", R.string.loading_debrid, R.string.debrid_failed, R.string.login_wrong, R.string.server_expired),
 }
 
 /** Die Titel eines [Storage]: aus, bis der Nutzer den Bereich einschaltet, und getrennt von der Quelle. */
@@ -36,11 +39,11 @@ class OwnMedia(
     private val db: ScartDb,
     private val http: OkHttpClient,
     private val auth: DavAuth,
-    prefs: Prefs,
+    private val prefs: Prefs,
     private val scope: CoroutineScope,
     private val now: () -> Long,
 ) {
-    data class State(val on: Boolean, val account: DavAccount?) {
+    data class State(val on: Boolean, val account: OwnAccount?) {
         /** Nur dann gibt es den Bereich im Menue. */
         val visible get() = on && account != null
     }
@@ -66,12 +69,26 @@ class OwnMedia(
     }
 
     /** Prueft den Zugang und speichert ihn nur bei Erfolg. */
-    suspend fun connect(account: DavAccount) {
+    /** Der verbundene Medienserver, null bei den anderen Speichern und solange der Bereich aus ist. */
+    val server get() = _state.value.takeIf { it.visible }?.let { (it.account as? ServerAccount)?.let { a -> MediaServer(http, a) } }
+
+    suspend fun signIn(kind: ServerKind, address: HttpUrl, user: String, pass: String) =
+        connect(MediaServer.signIn(http, kind, address, user, pass, prefs.serverDevice()))
+
+    fun plex() = PlexLogin(http, prefs.serverDevice(), plexSite)
+
+    /** Nur Tests melden sich woanders an. */
+    internal var plexSite = PlexLogin.SITE
+
+    suspend fun connect(account: OwnAccount) {
         val old = _state.value
         stop()
         auth[storage] = account
         try {
-            Dav(http, account, storage).check()
+            when (account) {
+                is DavAccount -> Dav(http, account, storage).check()
+                is ServerAccount -> MediaServer(http, account).check()
+            }
         } catch (e: Exception) {
             apply(old)
             throw e
@@ -79,6 +96,7 @@ class OwnMedia(
         withContext(Dispatchers.IO) { clear() }
         saved.account = account
         saved.on = true
+        if (account is ServerAccount) prefs.serverProfile = dao.me()
         apply(State(true, account))
         refresh()
     }
@@ -109,7 +127,10 @@ class OwnMedia(
         if (!_state.value.visible || account == null || job?.isActive == true) return
         job = scope.launch {
             try {
-                load(account)
+                when (account) {
+                    is DavAccount -> load(account)
+                    is ServerAccount -> load(account)
+                }
                 saved.sync = now()
                 _sync.value = SyncState.Idle
             } catch (e: CancellationException) {
@@ -161,6 +182,51 @@ class OwnMedia(
         }
         library.regroup(storage.movie)
         _version.update { it + 1 }
+    }
+
+    private suspend fun load(account: ServerAccount) {
+        val what = msg(storage.loading, account.name)
+        _sync.value = SyncState.Running(what)
+        val gen = now()
+        val count = { n: Int -> if (n > 0) _sync.value = SyncState.Running(msg(R.string.loading_count, what, n)) }
+        var server = MediaServer(http, account)
+        val (titles, films) = try {
+            server.titles(storage, gen, count)
+        } catch (e: SourceException) {
+            server = MediaServer(http, moved(account) ?: throw e)
+            server.titles(storage, gen, count)
+        }
+        withContext(Dispatchers.IO) {
+            db.runInTransaction {
+                titles.chunked(500).forEach(dao::putTitles)
+                dao.dropOldTitles(storage.movie, gen)
+                dao.dropOldTitles(storage.series, gen)
+            }
+        }
+        library.regroup(storage.movie)
+        // Ohne den Stand vom Server ist die Sammlung trotzdem brauchbar.
+        val episodes = try {
+            server.recent()
+        } catch (e: SourceException) {
+            emptyList()
+        }
+        library.learn(films + episodes)
+        _version.update { it + 1 }
+    }
+
+    /** Plex-Server wechseln oft die Adresse, zum Beispiel, wenn der Router eine neue vergibt. null, wenn es daran nicht liegt. */
+    private suspend fun moved(account: ServerAccount): ServerAccount? {
+        if (account.kind != ServerKind.Plex || account.login.isEmpty()) return null
+        return try {
+            val login = plex()
+            val found = login.servers(account.login).find { it.id == account.server } ?: return null
+            login.reach(found, account.login).also {
+                saved.account = it
+                apply(_state.value.copy(account = it))
+            }
+        } catch (e: SourceException) {
+            null
+        }
     }
 
     companion object {

@@ -105,6 +105,7 @@ sealed interface Screen {
     data object Lists : Screen
     data object Own : Screen
     data object Debrid : Screen
+    data object Server : Screen
     data object OwnSetup : Screen
     /** "Wer schaut?" */
     data object Profiles : Screen
@@ -123,7 +124,7 @@ sealed interface Screen {
  * ist es oft dasselbe Bild, das sonst blinken wuerde. Im Player laeuft Video, dort blendet nichts.
  */
 private val Screen.arrives get() = this is Screen.Play || this is Screen.Detail ||
-    this in listOf(Screen.Home, Screen.Movies, Screen.Series, Screen.Live, Screen.Own, Screen.Debrid)
+    this in listOf(Screen.Home, Screen.Movies, Screen.Series, Screen.Live, Screen.Own, Screen.Debrid, Screen.Server)
 
 /** Wie weit das Menue offen ist, 0 bis 1. */
 val LocalSlide = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
@@ -232,16 +233,12 @@ class Ui(
 }
 
 private class MenuItem(val screen: Screen, private val nameId: Int?, val icon: ImageVector) {
-    /** Ohne eigenen Text ist es der Name des verbundenen Debrid-Dienstes. */
-    fun name(debrid: OwnMedia.State) = nameId?.let { tr(it) } ?: debrid.debridName
+    /** Ohne eigenen Text ist es ein Speicher, der heisst wie der verbundene Dienst. */
+    fun name(library: Library) = nameId?.let { tr(it) } ?: library.behind(screen)!!.let { it.storage.title(it.state.value) }
 }
 
 /** Der Speicher hinter einem Bereich, null bei allen anderen Ansichten. */
-private fun Library.behind(screen: Screen): OwnMedia? = when (screen) {
-    Screen.Own -> own
-    Screen.Debrid -> debrid
-    else -> null
-}
+private fun Library.behind(screen: Screen): OwnMedia? = storages.find { it.storage.screen == screen }
 
 private val MENU = listOf(
     MenuItem(Screen.Home, R.string.menu_home, Icons.Home),
@@ -251,6 +248,7 @@ private val MENU = listOf(
     MenuItem(Screen.Live, R.string.live_tv, Icons.Live),
     MenuItem(Screen.Own, R.string.own_media, Icons.Folder),
     MenuItem(Screen.Debrid, null, Icons.Cloud),
+    MenuItem(Screen.Server, null, Icons.Server),
     MenuItem(Screen.Favorites, R.string.favorites, Icons.Heart),
     MenuItem(Screen.Profiles, R.string.profiles, Icons.Person),
     MenuItem(Screen.Vpn, R.string.vpn, Icons.Shield),
@@ -269,11 +267,10 @@ fun ScartRoot(app: Ui) {
         if (app.place.screen !is Screen.Play) Ambient()
         val guard by app.vpn.guard.state.collectAsState()
         val lists by app.library.lists.state.collectAsState()
-        val owned by app.library.own.state.collectAsState()
-        val debrid by app.library.debrid.state.collectAsState()
+        val areas = app.library.storages.filter { it.state.collectAsState().value.visible }
         // Eine M3U-Liste oder ein eigener Speicher allein reicht auch.
         val onlyOwn = account == null && lists.m3u == null
-        val source = !onlyOwn || owned.visible || debrid.visible
+        val source = !onlyOwn || areas.isNotEmpty()
         LaunchedEffect(source) {
             if (!source) app.welcome.go(WelcomeStep.Hello) else {
                 app.showLists = false
@@ -289,7 +286,7 @@ fun ScartRoot(app: Ui) {
             }
         }
         // Ohne Anbieter waere die Startseite leer, dann beginnt es bei den eigenen Dateien.
-        LaunchedEffect(onlyOwn) { if (onlyOwn && app.place.screen == Screen.Home) app.switch(if (owned.visible) Screen.Own else Screen.Debrid) }
+        LaunchedEffect(onlyOwn) { if (onlyOwn && app.place.screen == Screen.Home) areas.firstOrNull()?.let { app.switch(it.storage.screen) } }
         // Solange unbekannt ist, wer schaut, bleibt der Schirm leer.
         val all = remember { app.library.profiles.all }.collectAsState(null).value ?: return@Box
         val me = all.find { it.active } ?: all.first()
@@ -334,8 +331,7 @@ fun ScartRoot(app: Ui) {
                 Screen.Update -> UpdateScreen(app)
                 Screen.Categories -> CategoriesScreen(app)
                 Screen.Lists -> ListsScreen(app)
-                Screen.Own -> OwnScreen(app, app.library.own)
-                Screen.Debrid -> OwnScreen(app, app.library.debrid)
+                Screen.Own, Screen.Debrid, Screen.Server -> OwnScreen(app, app.library.behind(s)!!)
                 Screen.OwnSetup -> OwnSetupScreen(app)
                 Screen.Profiles -> ProfileChooser(app, all, start = false)
                 Screen.ProfileSetup -> ProfileSetupScreen(app, all)
@@ -378,8 +374,7 @@ private val MenuWide = 190.dp
 private fun SideMenu(app: Ui, progress: State<Float>, several: Boolean, open: (Screen) -> Boolean) {
     val manager = LocalFocusManager.current
     val sync by app.library.sync.collectAsState()
-    val own by app.library.own.state.collectAsState()
-    val debrid by app.library.debrid.state.collectAsState()
+    val areas = app.library.storages.filter { it.state.collectAsState().value.visible }
     val current = app.places.first().screen
     val guard by app.vpn.guard.state.collectAsState()
     val online by app.updater.online.collectAsState()
@@ -398,10 +393,10 @@ private fun SideMenu(app: Ui, progress: State<Float>, several: Boolean, open: (S
             .focusGroup(),
     ) {
         val items = MENU.filter {
-            (it.screen != Screen.Own || own.visible) && (it.screen != Screen.Debrid || debrid.visible) && (it.screen != Screen.Profiles || several) && open(it.screen)
+            app.library.behind(it.screen).let { own -> own == null || own in areas } && (it.screen != Screen.Profiles || several) && open(it.screen)
         }
         // Mit allen Bereichen wird es in der Hoehe eng, dann ruecken sie etwas zusammen.
-        Column(Modifier.fillMaxHeight().padding(start = 20.dp), Arrangement.spacedBy(if (items.size > 10) 4.dp else 8.dp, Alignment.CenterVertically)) {
+        Column(Modifier.fillMaxHeight().padding(start = 20.dp), Arrangement.spacedBy(if (items.size > 11) 2.dp else if (items.size > 10) 4.dp else 8.dp, Alignment.CenterVertically)) {
             items.forEach { item ->
                 if (item === items.find { it.screen in LOWER }) Spacer(Modifier.height(16.dp))
                 val selected = item.screen == current
@@ -409,7 +404,7 @@ private fun SideMenu(app: Ui, progress: State<Float>, several: Boolean, open: (S
                     { app.switch(item.screen) },
                     (if (selected) Modifier.focusRequester(app.menu) else Modifier)
                         // Nur so breit wie sichtbar: Reicht die Flaeche unter die Poster, fuehrt "Links" nicht mehr hierher.
-                        .width(lerp(40.dp, MenuWide, p)).height(40.dp).semantics { contentDescription = item.name(debrid) },
+                        .width(lerp(40.dp, MenuWide, p)).height(40.dp).semantics { contentDescription = item.name(app.library) },
                 ) { focused ->
                     val fg = if (focused || selected) Paper else Color(0xFFB4B4BB)
                     Row(
@@ -432,7 +427,7 @@ private fun SideMenu(app: Ui, progress: State<Float>, several: Boolean, open: (S
                             )
                         }
                         if (p > 0f) Txt(
-                            item.name(debrid), Modifier.reveal(p).padding(start = 16.dp).alpha(p), size = 16.sp, color = fg,
+                            item.name(app.library), Modifier.reveal(p).padding(start = 16.dp).alpha(p), size = 16.sp, color = fg,
                             weight = if (focused) FontWeight.SemiBold else FontWeight.Medium,
                         )
                     }

@@ -566,17 +566,17 @@ private fun OwnStep(app: Ui) {
     val w = app.welcome
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
-    val own by app.library.own.state.collectAsState()
-    val debrid by app.library.debrid.state.collectAsState()
+    val areas = app.library.storages.map { it.state.collectAsState().value }.filter { it.visible }
     Page(tr(R.string.welcome_own), tr(R.string.welcome_own_text)) {
         val done = { w.go(WelcomeStep.Done) }
-        val ready = listOf(own, debrid).filter { it.visible }.joinToString("  ·  ") { it.account!!.base.host }
+        val ready = areas.joinToString("  ·  ") { it.account!!.name }
         if (ready.isNotEmpty()) Choice(tr(R.string.welcome_next), ready, Icons.Check, done, Modifier.focusRequester(first))
         else Choice(tr(R.string.welcome_own_no), tr(R.string.welcome_later), Icons.Check, done, Modifier.focusRequester(first))
         val open = { s: Service -> w.service = s; w.go(WelcomeStep.Storage) }
         Choice("TorBox", tr(R.string.welcome_torbox_text), Icons.Folder, { open(Service.TorBox) })
         Choice("Debrid", Service.entries.filter { it.storage == Storage.Debrid }.joinToString(", ") { it.label }, Icons.Cloud, { open(Service.RealDebrid) })
         Choice("WebDAV", tr(R.string.welcome_webdav_text), Icons.Folder, { open(Service.WebDav) })
+        Choice(tr(R.string.server), "Jellyfin, Emby, Plex", Icons.Server, { open(Service.Jellyfin) })
     }
 }
 
@@ -592,15 +592,16 @@ private fun StorageStep(app: Ui, source: Boolean) {
     val service = w.service
 
     suspend fun connect(at: String, who: String, word: String) {
-        val account = service.account(at, who, word)
-        app.library.storages.first { it.storage == service.storage }.connect(account)
+        service.join(app.library, at, who, word)
         // War es die erste Quelle, geht es von selbst mit den Bildern weiter.
         if (source) w.go(WelcomeStep.Done)
     }
     val (pairing, phone) = rememberPhone(app, {
         service.form(context)
     }) { connect(it["server"].orEmpty(), it["user"].orEmpty(), it["pass"].orEmpty()) }
-    LaunchedEffect(pairing == null) { if (pairing == null) phoneButton.requestFocus() }
+    var plex by remember { mutableStateOf(false) }
+    LaunchedEffect(pairing == null, plex) { if (pairing == null && !plex) phoneButton.requestFocus() }
+    if (plex) return PlexScreen(app.library.server, { if (source) w.go(WelcomeStep.Done) }) { plex = false }
     pairing?.let { return PhoneSteps(it, service.label) { phone(false) } }
 
     fun submit() {
@@ -623,8 +624,9 @@ private fun StorageStep(app: Ui, source: Boolean) {
                 s.label, { w.service = s; error = null }, if (s == service) Modifier.focusRequester(kind) else Modifier, selected = s == service,
             )
         }
+        if (service == Service.Plex) return@Page Choice(tr(R.string.plex_start), tr(R.string.plex_start_text), Icons.Phone, { plex = true }, Modifier.focusRequester(phoneButton))
         Choice(tr(R.string.welcome_phone), tr(R.string.welcome_phone_text), Icons.Phone, { phone(true) }, Modifier.focusRequester(phoneButton))
-        if (!service.fixed) Entry(tr(R.string.address), w.server, { w.server = it }, tr(R.string.example_dav), server, user, address = true)
+        if (!service.fixed) Entry(tr(R.string.address), w.server, { w.server = it }, service.example, server, user, address = true)
         val second = service.passLabel
         Entry(service.userLabel, w.user, { w.user = it }, tr(R.string.welcome_press_ok), user, if (second != null) pass else connect)
         if (second != null) Entry(second, w.pass, { w.pass = it }, tr(R.string.welcome_press_ok), pass, connect, secret = true)
@@ -641,14 +643,12 @@ private fun DoneStep(app: Ui) {
     LaunchedEffect(Unit) { first.requestFocus() }
     val sync by lib.sync.collectAsState()
     val list by lib.lists.sync.collectAsState()
-    val own by lib.own.sync.collectAsState()
-    val debrid by lib.debrid.sync.collectAsState()
+    val areas = lib.storages.map { it.sync.collectAsState().value }
     val version by lib.version.collectAsState()
-    val mine by lib.own.version.collectAsState()
-    val clouded by lib.debrid.version.collectAsState()
-    val counts by produceState(emptyMap<Int, Int>(), version, mine, clouded, sync) { value = lib.dao.counts().associate { it.kind to it.count } }
-    val running = listOf(sync, list, own, debrid).firstNotNullOfOrNull { it as? SyncState.Running }
-    val failed = listOf(sync, list, own, debrid).firstNotNullOfOrNull { it as? SyncState.Failed }
+    val mine = lib.storages.map { it.version.collectAsState().value }
+    val counts by produceState(emptyMap<Int, Int>(), version, mine, sync) { value = lib.dao.counts().associate { it.kind to it.count } }
+    val running = (listOf(sync, list) + areas).firstNotNullOfOrNull { it as? SyncState.Running }
+    val failed = (listOf(sync, list) + areas).firstNotNullOfOrNull { it as? SyncState.Failed }
     Column(Modifier.fillMaxSize().padding(start = 92.dp, top = 24.dp), Arrangement.Center) {
         Txt(tr(R.string.welcome_done), size = 48.sp, weight = FontWeight.Bold)
         Txt(tr(if (running != null) R.string.welcome_loading else R.string.welcome_done_text), Modifier.padding(top = 8.dp).width(520.dp), size = 18.sp, height = 27.sp, color = Soft, lines = 3)
