@@ -329,6 +329,34 @@ class ServerTest {
         assertEquals("auch gespeichert", fake.library.server.plexSite, fake.library.prefs.storage(Storage.Server).account!!.base)
     }
 
+    /** Kill-Switch: Ohne VPN erfaehrt der Server nichts, auch nicht, was gerade laeuft. */
+    @Test fun ohneVpnErfaehrtDerServerNichts() = each { fake, media ->
+        fake.join(media)
+        val lib = fake.library
+        val film = lib.dao.newest(SERVER_MOVIE, 9, 0).first()
+        val show = lib.dao.newest(SERVER_SERIES, 9, 0).first()
+        suspend fun everything() {
+            lib.report(Playable(film, null), 300_000, 1_200_000, Watching.Playing, "a")
+            lib.setWatched(film, emptyList(), true)
+            runCatching { lib.loadEpisodes(show) }
+            lib.server.refresh()
+            withTimeout(10_000) { lib.server.sync.first { it !is SyncState.Running } }
+            lib.server.plexSite = media.base
+            runCatching { lib.server.plex().code() }
+        }
+        fake.guard.setRequired(true)
+        media.seen.clear()
+        everything()
+        assertThrows(SourceException::class.java) { runBlocking { fake.join(media) } }
+        assertEquals("nichts kommt an", emptyList<String>(), media.seen.toList())
+        // Gegenprobe: Mit VPN geht dasselbe wieder, und zwar nur ueber dessen Weg.
+        val route = CountingRoute()
+        fake.guard.setRoute(route)
+        everything()
+        assertTrue("wieder da", media.seen.size > 3)
+        assertTrue("ueber das VPN", route.sockets.get() > 0)
+    }
+
     @Test fun adressenWieManSieTippt() {
         fun at(s: String) = ServerAccount.address(s)?.toString()
         assertEquals("http://192.168.0.10:8096/", at("192.168.0.10"))
