@@ -32,7 +32,7 @@ async function shot(name) {
   g.strokeStyle = 'rgb(255 255 255 / .2)'; g.lineWidth = 3; g.beginPath(); g.roundRect(0, 0, 1000, 562, 20); g.stroke()
   return c
 }
-const pictures = { hero, show: () => shot('repo-show'), guide: () => shot('repo-guide'), vpn: () => shot('repo-vpn'), autumn: () => shot('repo-autumn') }
+const pictures = { hero, show: () => shot('repo-show'), seen: () => shot('repo-seen'), setup: () => shot('repo-setup'), guide: () => shot('repo-guide'), vpn: () => shot('repo-vpn'), autumn: () => shot('repo-autumn') }
 const done = {}
 const ready = (async () => { for (const n in pictures) { done[n] = await pictures[n](); all.append(done[n]) } })()
 async function save() {

@@ -24,8 +24,10 @@ A free player for your Fire TV. No ads, no [tracking](docs/privacy.md), no accou
 </table>
 
 <p align="center">
-<img src="docs/show.webp" width="49%" alt="A show in Scart with the buttons Resume, Start over and Favorite above the episodes">
-<img src="docs/guide.webp" width="49%" alt="TV guide with six channels and what is on from 8 to 10 PM">
+<img src="docs/show.webp" width="49%" alt="A show in Scart with the buttons Resume, Start over, Favorite and Already seen above the episodes">
+<img src="docs/guide.webp" width="49%" alt="TV guide with six channels, gone back to 7 PM: the program Island doctors can be watched again">
+<img src="docs/seen.webp" width="49%" alt="Mark as watched: one episode, everything up to it, the season or the whole series">
+<img src="docs/setup.webp" width="49%" alt="First start of Scart: Hello. A few short steps and Scart is ready">
 <img src="docs/vpn.webp" width="49%" alt="VPN page in Scart: Protected, with a globe and a smiling cloud, because the source is behind Cloudflare">
 <img src="docs/autumn.webp" width="49%" alt="Home screen in the autumn look with falling leaves">
 </p>

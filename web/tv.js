@@ -5,7 +5,7 @@ const root = document.documentElement, calm = matchMedia('(prefers-reduced-motio
 const TV = (() => {
   const box = $('.tv'), glass = $('.glass'), D = JSON.parse($('#data').textContent), T = D.text, up = D.up
   const screens = Object.fromEntries($$('.screen', glass).map(s => [s.dataset.screen, s])), spoken = $('#spoken')
-  const place = {}, state = { screen: 'home', film: 'm1', episode: 3, kids: false, vpn: true, kill: true, picked: false, favorites: new Set() }
+  const place = {}, state = { screen: 'home', film: 'm1', episode: 3, kids: false, vpn: true, kill: true, picked: false, favorites: new Set(), seen: new Set(), sleep: 0 }
   const listeners = []
   const tell = () => listeners.forEach(f => f(state))
 
@@ -103,13 +103,17 @@ const TV = (() => {
     s.classList.toggle('film', !show)
     $('[data-key=play] span', s).textContent = left ? T.resume + (show ? '  ' + T.mark : '') : T.play
     $('[data-key=again]', s).hidden = !left
-    heart()
+    heart(); watched()
   }
   const heart = () => $('[data-key=heart]', screens.detail).classList.toggle('full', state.favorites.has(state.film))
+  function watched() {
+    const b = $('[data-key=seen]', screens.detail), on = state.seen.has(state.film)
+    b.classList.toggle('set', on); $('span', b).textContent = on ? T.seen : T.unseen
+  }
 
   // ---- Player
   const player = screens.player
-  let clock = 0, long = 2400, ticking, sleeping, playing = true, live = false
+  let clock = 0, long = 2400, ticking, sleeping, playing = true, live = false, home = 'detail'
   const mmss = s => { const h = s / 3600 | 0, m = s / 60 % 60 | 0; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60 | 0).padStart(2, '0') }
   function time() {
     $('.passed', player).textContent = live ? T.live : mmss(clock); $('.remains', player).textContent = live ? '' : '−' + mmss(long - clock)
@@ -117,7 +121,7 @@ const TV = (() => {
   }
   function wake() { player.classList.remove('quiet'); clearTimeout(sleeping); sleeping = setTimeout(() => player.classList.add('quiet'), 4500) }
   function play(what) {
-    live = !!what.channel
+    live = !!what.channel; home = what.home || 'detail'
     long = what.long || 2400; clock = what.from || 0; playing = true
     $('.name', player).textContent = what.name; $('.sub', player).textContent = what.sub
     $('[data-key=next]', player).hidden = !what.episode
@@ -127,6 +131,9 @@ const TV = (() => {
     show('player', { art: what.art })
     time(); wake()
   }
+  // Der Einschlaf-Timer: jedes OK stellt ihn weiter, nach 90 Minuten ist er wieder aus.
+  const naps = [15, 30, 45, 60, 90]
+  const nap = () => { $('[data-key=sleep] span', player).textContent = state.sleep ? T.sleepLeft.replace('%', Math.ceil(state.sleep / 60)) : T.sleep }
   const episode = (n, from = 0) => play({ name: D.films.s1.name, sub: `${T.season} 1, ${T.episode} ${n}  ·  ${D.episodes[n - 1][0]}`, art: D.episodes[n - 1][1], from, episode: n })
   function resume(again) {
     const id = state.film, film = D.films[id], left = D.left[id]
@@ -136,6 +143,7 @@ const TV = (() => {
   setInterval(() => {
     if (state.screen !== 'player' || !playing || document.hidden || !visible) return
     clock++
+    if (state.sleep) { nap(); if (!--state.sleep) { playing = false; player.classList.add('paused'); nap() } }
     if (!live && clock >= long && state.episode < 6) return episode(state.episode + 1)
     time()
   }, 1000)
@@ -144,9 +152,16 @@ const TV = (() => {
   const guide = (() => {
     const HALF = 30, SPAN = 4 * HALF, s = screens.guide, body = $('.channels', s), start = new Date()
     const now = start.getHours() * 60 + start.getMinutes(), base = Math.floor(now / HALF) * HALF, minutes = now - base
-    const clockOf = m => `${String(Math.floor((base + m) / 60) % 24).padStart(2, '0')}:${String((base + m) % 60).padStart(2, '0')}`
+    const clockOf = m => { const t = (base + m + 2880) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}` }
     // Jeder Sender beginnt irgendwo vor jetzt und laeuft sechs Stunden weiter.
-    const plan = D.channels.map(([, list], n) => { let t = -[20, 45, 0, 30, 10, 60][n]; const out = []; for (let i = 0; t < 3 * SPAN; i++) { const [title, long] = list[i % list.length]; out.push({ title, from: t, to: t += long }) } return out })
+    const plan = D.channels.map(([, list], n) => {
+      const begin = -[20, 45, 0, 30, 10, 60][n], out = []
+      for (let i = 0, t = begin; t < 3 * SPAN; i++) { const [title, long] = list[i % list.length]; out.push({ title, from: t, to: t += long }) }
+      // Und was vorher lief, zwei Seiten weit zurueck.
+      for (let i = list.length - 1, t = begin; t > -2 * SPAN; i += list.length - 1) { const [title, long] = list[i % list.length]; out.unshift({ title, to: t, from: t -= long }) }
+      return out
+    })
+    const keeps = n => D.channels[n][3], past = p => p.to <= minutes
     let row = 0, when = minutes, page = -1
     const chosen = () => plan[row].find(p => when >= p.from && when < p.to)
     function draw(say) {
@@ -157,7 +172,7 @@ const TV = (() => {
         $$('.shows', body).forEach((cell, n) => cell.replaceChildren(...plan[n].filter(p => p.from < first + SPAN && p.to > first).map(p => {
           const e = document.createElement('div'), l = Math.max(0, p.from - first), r = Math.min(SPAN, p.to - first)
           e.style.left = l / SPAN * 100 + '%'; e.style.width = (r - l) / SPAN * 100 + '%'
-          e.dataset.from = p.from; e.append(Object.assign(document.createElement('span'), { textContent: p.title }))
+          e.classList.toggle('gone', past(p) && !keeps(n)); e.dataset.from = p.from; e.append(Object.assign(document.createElement('span'), { textContent: p.title }))
           return e
         })))
         const line = $('.now', s)
@@ -168,6 +183,8 @@ const TV = (() => {
       $$('.channel', body).forEach((c, n) => { c.classList.toggle('at', n === row); $$('.shows div', c).forEach(e => e.classList.toggle('on', n === row && +e.dataset.from === p.from)) })
       $('.when', s).textContent = when === minutes ? T.now : `${clockOf(p.from)} – ${clockOf(p.to)}`
       $('.what', s).textContent = p.title
+      $('.again', s).hidden = !past(p)
+      $('.help', s).textContent = past(p) ? T.guidePast : keeps(row) ? T.guideArchive : T.guideHelp
       $('.clock', s).textContent = clockOf(when)
       if (say) spoken.textContent = `${D.channels[row][0]}, ${p.title}, ${clockOf(p.from)}`
       tell()
@@ -179,13 +196,23 @@ const TV = (() => {
       key(name) {
         if (name === 'up') row = Math.max(0, row - 1)
         if (name === 'down') row = Math.min(plan.length - 1, row + 1)
-        const p = chosen()
-        if (name === 'right') when = Math.min(3 * SPAN - 1, p.to)
-        if (name === 'left') when = Math.max(minutes, p.from - 1 < minutes ? minutes : plan[row].find(q => q.to === p.from).from)
+        if (when < minutes && !keeps(row)) when = minutes
+        const p = chosen(), before = plan[row].find(q => q.to === p.from), running = q => q.from <= minutes && q.to > minutes
+        if (name === 'right') when = when < minutes && running(plan[row].find(q => q.from === p.to)) ? minutes : Math.min(3 * SPAN - 1, p.to)
+        if (name === 'left' && before) when = when > minutes ? running(p) || running(before) ? minutes : before.from : keeps(row) ? before.from : minutes
         draw(true)
       },
-      point(channel, from) { row = channel; if (from !== undefined) when = Math.max(minutes, from); draw() },
-      open() { const [name, list, art] = D.channels[row]; const p = plan[row].find(q => minutes >= q.from && minutes < q.to); play({ name, sub: p.title, art, channel: true }) },
+      point(channel, from) {
+        row = channel
+        const p = from === undefined ? chosen() : plan[row].find(q => q.from === from)
+        when = past(p) ? keeps(row) ? p.from : minutes : p.from <= minutes ? minutes : from ?? when
+        draw()
+      },
+      open() {
+        const [name, , art] = D.channels[row], p = chosen()
+        if (past(p)) return play({ name: p.title, sub: `${name}  ·  ${clockOf(p.from)}`, art, long: (p.to - p.from) * 60, home: 'guide' })
+        play({ name, sub: plan[row].find(q => minutes >= q.from && minutes < q.to).title, art, channel: true, home: 'guide' })
+      },
     }
   })()
 
@@ -249,7 +276,7 @@ const TV = (() => {
     run(); tell()
   }
   function back() {
-    const to = { player: live ? 'guide' : 'detail', detail: 'home', home: 'profiles' }[state.screen] || 'home'
+    const to = { player: home, detail: 'home', home: 'profiles' }[state.screen] || 'home'
     if (to === 'home' && state.screen === 'home') return
     show(to, to === 'home' ? { key: state.film } : {})
   }
@@ -266,6 +293,7 @@ const TV = (() => {
     if (state.screen === 'detail') {
       if (k === 'play' || k === 'again') return resume(k === 'again')
       if (k === 'heart') { state.favorites.has(state.film) ? state.favorites.delete(state.film) : state.favorites.add(state.film); return heart() }
+      if (k === 'seen') { state.seen.has(state.film) ? state.seen.delete(state.film) : state.seen.add(state.film); return watched() }
       if (k[0] === 'e') return episode(+k.slice(1), k === 'e3' ? D.left.s1[0] : 0)
       return
     }
@@ -273,6 +301,7 @@ const TV = (() => {
     if (k === 'pause') { playing = !playing; player.classList.toggle('paused', !playing) }
     if (k === 'next') episode(state.episode % 6 + 1)
     if (k === 'subs') player.classList.toggle('subs')
+    if (k === 'sleep') { state.sleep = (naps.find(n => n * 60 > state.sleep) || 0) * 60; nap() }
   }
 
   // ---- Maus, Finger, Fernbedienung, Tasten

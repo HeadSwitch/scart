@@ -20,7 +20,7 @@ const texts = {
     hint: 'Go ahead, it works. Your arrow keys do too.', hintTouch: 'Go ahead, it works.',
     chapters: [
       ['resume', 'Right where you left off', 'Press OK and the episode goes on at the same second. The next one follows by itself. Scart also remembers the audio track and subtitles for each show.', 'Resume episode 3', 'Stop'],
-      ['guide', 'See what comes next', 'The TV guide shows what is on now and later, up to 36 hours ahead. OK takes you straight to the channel.', 'Two hours later', 'Back to now', 'How far it reaches depends on your source.'],
+      ['guide', 'See what comes next', 'The TV guide shows what is on now and later, up to 36 hours ahead. A small arrow next to a channel means you can go back and play what you missed.', 'Two hours later', 'Back to now', 'How far it reaches, forward and back, depends on your source.'],
       ['look', 'It changes with the seasons', 'Pick one and this page joins in. Or choose Automatic in Scart and it follows the calendar by itself.'],
       ['family', 'Everyone gets their own', 'Favorites and history stay separate. A kids profile starts out empty and only shows the categories you allow. A PIN is there if you want one.', 'Watch as Mia', 'Switch profile'],
       ['vpn', 'No VPN, no connection', 'Works with every provider that offers WireGuard files. With the kill switch on, nothing leaves Scart without the VPN.', 'Cut the VPN', 'Connect again', 'It covers Scart only, not the rest of your Fire TV. Your VPN provider can still see your connections.'],
@@ -41,7 +41,8 @@ const texts = {
     links: [['Source code', REPO], ['Help', REPO + '/blob/main/docs/help.md'], ['Privacy in the app', REPO + '/blob/main/docs/privacy.md'], ["What's new", REPO + '/releases'], ['Licenses', REPO + '/blob/main/docs/licenses.md']],
     app: {
       continue: 'Continue watching', fresh: 'New movies', resume: 'Resume', play: 'Play', again: 'Start over', favorite: 'Favorite', mark: 'S1 E3', season: 'Season', episode: 'Episode',
-      audio: 'Audio', subs: 'Subtitles', next: 'Next episode', line: 'Whoever holds the red book knows every name.', live: 'Live', now: 'Now', guide: 'TV guide', group: 'All channels', guideHelp: 'Up / down for channels  ·  Left / right for time  ·  OK to watch live',
+      audio: 'Audio', subs: 'Subtitles', next: 'Next episode', line: 'Whoever holds the red book knows every name.', live: 'Live', now: 'Now', guide: 'TV guide', group: 'All channels', guideHelp: 'Up / down for channels  ·  Left / right for time  ·  OK to watch live', guideArchive: 'Up / down for channels  ·  Left for past programs  ·  OK to watch live', guidePast: 'OK plays this program from the start  ·  Left / right for time', watchAgain: 'Watch again',
+      seen: 'Watched', unseen: 'Already seen', sleep: 'Sleep timer', sleepLeft: '% min left',
       look: 'Look', lookText: 'Scart in the mood of the season. OK keeps the one you are on.', motionOn: 'Motion: on', motionOff: 'Motion: off', autoText: 'Automatic changes with the season.',
       who: "Who's watching?", kids: 'Kids', connect: 'Connect', disconnect: 'Disconnect', kill: 'Kill switch', killText: 'Nothing gets out without VPN',
       facts: ['Visible address', 'Location'], stops: { home: 'Home', vpn: 'Iceland', source: 'Source' },
@@ -82,7 +83,7 @@ const texts = {
     hint: 'Probier ruhig, er geht. Auch mit deinen Pfeiltasten.', hintTouch: 'Probier ruhig, er geht.',
     chapters: [
       ['resume', 'Genau da, wo du warst', 'Drück OK, und die Folge läuft an derselben Sekunde weiter. Die nächste kommt danach von selbst. Ton und Untertitel merkt sich Scart für jede Serie.', 'Folge 3 fortsetzen', 'Anhalten'],
-      ['guide', 'Sieh, was gleich kommt', 'Der TV-Guide zeigt, was jetzt und später läuft, bis zu 36 Stunden im Voraus. Mit OK bist du direkt beim Sender.', 'Zwei Stunden später', 'Zurück zu jetzt', 'Wie weit er reicht, hängt von deiner Quelle ab.'],
+      ['guide', 'Sieh, was gleich kommt', 'Der TV-Guide zeigt, was jetzt und später läuft, bis zu 36 Stunden im Voraus. Ein kleiner Pfeil am Sender heißt: Du kannst zurückgehen und Verpasstes abspielen.', 'Zwei Stunden später', 'Zurück zu jetzt', 'Wie weit er vor und zurück reicht, hängt von deiner Quelle ab.'],
       ['look', 'Geht mit den Jahreszeiten', 'Such dir eine aus, und diese Seite macht mit. Oder stell in Scart Automatisch ein, dann wechselt es selbst mit dem Kalender.'],
       ['family', 'Jeder hat seins', 'Favoriten und Verlauf bleiben getrennt. Ein Kinderprofil ist am Anfang leer und zeigt nur Kategorien, die du freigibst. Wenn du willst, mit PIN.', 'Als Mia schauen', 'Profil wechseln'],
       ['vpn', 'Ohne VPN keine Verbindung', 'Geht mit jedem Anbieter, der WireGuard-Dateien hat. Mit dem Kill-Switch verlässt nichts Scart ohne VPN.', 'VPN kappen', 'Wieder verbinden', 'Das gilt nur für Scart, nicht für den Rest deines Fire TV. Dein VPN-Anbieter kann deine Verbindungen weiter sehen.'],
@@ -103,7 +104,8 @@ const texts = {
     links: [['Quellcode', REPO], ['Hilfe (Englisch)', REPO + '/blob/main/docs/help.md'], ['Datenschutz der App (Englisch)', REPO + '/blob/main/docs/privacy.md'], ['Neuerungen (Englisch)', REPO + '/releases'], ['Lizenzen (Englisch)', REPO + '/blob/main/docs/licenses.md']],
     app: {
       continue: 'Weiterschauen', fresh: 'Neue Filme', resume: 'Fortsetzen', play: 'Abspielen', again: 'Von vorn', favorite: 'Favorit', mark: 'S1 F3', season: 'Staffel', episode: 'Folge',
-      audio: 'Tonspur', subs: 'Untertitel', next: 'Nächste Folge', line: 'Wer das rote Buch hat, kennt jeden Namen.', live: 'Live', now: 'Jetzt', guide: 'TV-Guide', group: 'Alle Sender', guideHelp: 'Hoch / runter für Sender  ·  Links / rechts für die Zeit  ·  OK für Live-TV',
+      audio: 'Tonspur', subs: 'Untertitel', next: 'Nächste Folge', line: 'Wer das rote Buch hat, kennt jeden Namen.', live: 'Live', now: 'Jetzt', guide: 'TV-Guide', group: 'Alle Sender', guideHelp: 'Hoch / runter für Sender  ·  Links / rechts für die Zeit  ·  OK für Live-TV', guideArchive: 'Hoch / runter für Sender  ·  Links für vergangene Sendungen  ·  OK für Live-TV', guidePast: 'OK spielt die Sendung von Anfang an  ·  Links / rechts für die Zeit', watchAgain: 'Nachholen',
+      seen: 'Gesehen', unseen: 'Schon gesehen', sleep: 'Einschlafen', sleepLeft: 'Noch % min',
       look: 'Aussehen', lookText: 'Scart in der Stimmung der Jahreszeit. OK übernimmt, was du ansteuerst.', motionOn: 'Bewegung: an', motionOff: 'Bewegung: aus', autoText: 'Automatisch wechselt mit der Jahreszeit.',
       who: 'Wer schaut?', kids: 'Kinder', connect: 'Verbinden', disconnect: 'Trennen', kill: 'Kill-Switch', killText: 'Ohne VPN geht nichts hinaus',
       facts: ['Sichtbare Adresse', 'Standort'], stops: { home: 'Zuhause', vpn: 'Island', source: 'Quelle' },
@@ -137,6 +139,8 @@ const texts = {
 }
 // Bilder je Film und Folge (web/img/b-*.webp) und die Stelle zum Weiterschauen in Sekunden.
 const art = { m1: 1, m2: 2, m8: 8, s1: 20, m3: 3, m5: 5, m6: 6, m10: 10, m12: 12, m4: 4 }, episodeArt = [20, 21, 6, 9, 4, 12], channelArt = [1, 21, 12, 3, 4, 5]
+// Sender, deren vergangene Sendungen sich nachholen lassen.
+const keeps = [0, 1, 2, 4]
 const seen = { m1: [3200, 9180], m2: [1300, 5640], m8: [5100, 9900], s1: [1500, 2400] }
 const posters = { m3: '3-', m5: '5-', m6: '6', m10: '10', m12: '12', m4: '4-' }
 
@@ -149,7 +153,7 @@ const icons = {
   person: 'M12,4A4,4 0 1,0 12,12A4,4 0 1,0 12,4M4.5,20C4.5,16.5 7.8,14.5 12,14.5C16.2,14.5 19.5,16.5 19.5,20', shield: 'M12,3.5L19,6V11.5C19,16 16,19 12,20.5C8,19 5,16 5,11.5V6Z',
   look: 'M12,3.5A8.5,8.5 0 1,0 12,20.5A8.5,8.5 0 1,0 12,3.5M12,3.5V20.5M12,7.5H19.2M12,12H20.5M12,16.5H19.2', heart: 'M12,19.5C5,15 3.5,11.5 3.5,9A4.3,4.3 0 0,1 12,7.5A4.3,4.3 0 0,1 20.5,9C20.5,11.5 19,15 12,19.5Z',
   restart: 'M5,5V10H10M5.5,10A7,7 0 1,1 5,13.5', audio: 'M4,9.5V14.5H7.5L12,18.5V5.5L7.5,9.5ZM15.5,9A4,4 0 0,1 15.5,15M18,6.5A8,8 0 0,1 18,17.5', subs: 'M3.5,5.5H20.5V18.5H3.5ZM7,12H11M14,12H17M7,15H14',
-  left: 'M15,5L8,12L15,19', right: 'M9,5L16,12L9,19', up: 'M5,15L12,8L19,15', down: 'M5,9L12,16L19,9', back: 'M9,6L4.5,10.5L9,15M5,10.5H15A4.5,4.5 0 0,1 15,19.5H12', check: 'M5,12.5L10,17.5L19,7',
+  left: 'M15,5L8,12L15,19', right: 'M9,5L16,12L9,19', up: 'M5,15L12,8L19,15', down: 'M5,9L12,16L19,9', back: 'M9,6L4.5,10.5L9,15M5,10.5H15A4.5,4.5 0 0,1 15,19.5H12', check: 'M5,12.5L10,17.5L19,7', moon: 'M19.5,14.2A8,8 0 1,1 9.8,4.5A6.3,6.3 0 0,0 19.5,14.2Z',
 }
 const solid = { play: 'M7,4.5L19.5,12L7,19.5Z', pause: 'M6.5,5H10V19H6.5ZM14,5H17.5V19H14Z', next: 'M5,5L15,12L5,19ZM16.5,5H19V19H16.5Z' }
 const icon = (n, cls = '') => `<svg class="i ${solid[n] ? 'solid ' : ''}${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${solid[n] || icons[n]}"/></svg>`
@@ -174,16 +178,16 @@ const tv = (l, t, up) => {
             <div class="shelf posters"><h4>${a.fresh}</h4><div class="strip" data-row>${Object.entries(posters).map(([id, p]) => `<div class="tile" ${film(id)}><div class="pic">${img('p-' + p + (p.endsWith('-') ? l : ''), 240, 360)}</div></div>`).join('')}</div></div>
           </div>`)}
         ${screen('detail', `<div class="words">${words}</div>
-          <div class="buttons" data-row><b data-key="play">${icon('play')}<span></span></b><b data-key="again">${icon('restart')}<span>${a.again}</span></b><b data-key="heart">${icon('heart')}<span>${a.favorite}</span></b></div>
+          <div class="buttons" data-row><b data-key="play">${icon('play')}<span></span></b><b data-key="again">${icon('restart')}<span>${a.again}</span></b><b data-key="heart">${icon('heart')}<span>${a.favorite}</span></b><b data-key="seen">${icon('check')}<span>${a.unseen}</span></b></div>
           <div class="episodes"><div class="strip" data-row>${t.episodes.map((n, i) => `<div class="tile" data-key="e${i + 1}" data-say="${i + 1}. ${n}"><div class="pic">${img(`b-${episodeArt[i]}-s`, 480, 270)}${i === 2 ? '<u class="p-s1"><i></i></u>' : ''}</div><p>${i + 1}. ${n}</p></div>`).join('')}</div></div>`)}
         ${screen('player', `<div class="shade"></div><div class="caption"><span>${a.line}</span></div>
           <div class="controls"><div class="head"><div class="name"></div><div class="sub"></div></div>
             <div class="track" data-row><b data-key="pause" data-say="Pause">${icon('pause')}${icon('play')}</b><span class="passed"></span><div class="line"><i></i></div><span class="remains"></span></div>
-            <div class="buttons" data-row><b data-key="subs">${icon('subs')}<span>${a.subs}</span></b><b data-key="next">${icon('next')}<span>${a.next}</span></b></div></div>`)}
+            <div class="buttons" data-row><b data-key="subs">${icon('subs')}<span>${a.subs}</span></b><b data-key="next">${icon('next')}<span>${a.next}</span></b><b data-key="sleep">${icon('moon')}<span>${a.sleep}</span></b></div></div>`)}
         ${screen('guide', `<div class="head"><strong>${a.guide}</strong><em>‹  ${a.group}  ›</em><span class="clock"></span></div>
-          <div class="info"><span class="when"></span><strong class="what"></strong></div>
+          <div class="info"><span class="when"></span><em class="again" hidden>${a.watchAgain}</em><strong class="what"></strong></div>
           <div class="hours"><i></i><span></span><span></span><span></span><span></span></div>
-          <div class="channels">${t.channels.map(([n]) => `<div class="channel"><strong>${n}</strong><div class="shows"></div></div>`).join('')}<div class="lane"><div class="now"></div></div></div>
+          <div class="channels">${t.channels.map(([n], i) => `<div class="channel"><strong>${n}${keeps.includes(i) ? icon('restart') : ''}</strong><div class="shows"></div></div>`).join('')}<div class="lane"><div class="now"></div></div></div>
           <div class="help">${a.guideHelp}</div>`)}
         ${screen('look', `${bar('look')}<div class="title">${a.look}</div><div class="plot">${a.lookText}</div>
           <div class="skins" data-row>${Object.entries(t.skins).map(([k, v]) => `<div class="skin s-${k}" data-key="${k}" data-skin="${k}"><div class="mini"><i></i><i></i><s></s><s></s><s></s><s></s></div><p>${icon('check')}<span>${v}</span></p></div>`).join('')}</div>
@@ -200,7 +204,7 @@ const tv = (l, t, up) => {
 const page = (l, t) => {
   const up = l === 'de' ? '../' : '', other = l === 'de' ? '../' : 'de/'
   const data = {
-    up, text: t.app, left: seen, channels: t.channels.map((c, i) => [...c, channelArt[i]]), episodes: t.episodes.map((n, i) => [n, episodeArt[i]]),
+    up, text: t.app, left: seen, channels: t.channels.map((c, i) => [...c, channelArt[i], keeps.includes(i)]), episodes: t.episodes.map((n, i) => [n, episodeArt[i]]),
     films: Object.fromEntries(Object.entries(t.films).map(([id, [name, meta, plot, long]]) => [id, { name, meta, plot, long, art: art[id] }])),
   }
   return `<!doctype html>

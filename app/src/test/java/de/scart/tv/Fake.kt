@@ -128,6 +128,8 @@ class Fake(
 
     /** Eigene Sender mit Sendungen und deren Laenge in Minuten. Die erste Sendung laeuft schon eine Weile. */
     var stations: List<Pair<String, List<Pair<String, Int>>>>? = null
+    /** Was auf [stations] vorher lief, das juengste zuerst. Laesst sich nachholen. */
+    var earlier: List<List<Pair<String, Int>>> = emptyList()
 
     /** Beispieldaten auf Englisch, fuer die Bilder der Repo-Seite. Vor [connected] aufrufen. */
     fun english(): Fake {
@@ -253,7 +255,8 @@ class Fake(
             }))
             "get_live_categories" -> json(JSONArray(if (stations != null) """[{"category_id":"20","category_name":"All channels"}]""" else """[{"category_id":"20","category_name":"DE | Vollprogramm"},{"category_id":"21","category_name":"DE | Nachrichten"}]"""))
             "get_live_streams" -> stations?.let { own ->
-                json(JSONArray(own.mapIndexed { i, s -> JSONObject().put("num", i).put("stream_id", 300 + i).put("name", s.first).put("category_id", "20").put("stream_icon", "") }))
+                json(JSONArray(own.mapIndexed { i, s -> JSONObject().put("num", i).put("stream_id", 300 + i).put("name", s.first).put("category_id", "20").put("stream_icon", "")
+                    .apply { if (i < earlier.size) put("tv_archive", 1).put("tv_archive_duration", "3") } }))
             } ?: json(JSONArray(listOf("##### DEUTSCHLAND #####" to 20, "DE: Das Erste HD" to 20, "DE: ZDF HD" to 20, "|DE| 3SAT" to 20, "DE: Phoenix" to 21, "DE: Tagesschau24" to 21).mapIndexed { i, (n, c) ->
                 JSONObject().put("num", i).put("stream_id", 300 + i).put("name", n).put("category_id", "$c").put("stream_icon", if (i == 3) "" else "$base/img/logo/$i.png")
                     .apply { if (i == 1) put("tv_archive", 1).put("tv_archive_duration", "3") }
@@ -270,7 +273,15 @@ class Fake(
                     .put("start_timestamp", "${time / 1000 + m * 60}").put("stop_timestamp", "${time / 1000 + (m + 60) * 60}")
             })))
             // Vergangenes samt dem, was laeuft. Der Server steht zwei Stunden vor der Weltzeit.
-            "get_simple_data_table" -> json(JSONObject().put("epg_listings", JSONArray(listOf(Triple("Uralt", -7200L, 1), Triple("Gelöscht", -210L, 0), Triple("Der alte Krimi", -120L, 1), Triple("Jetzt läuft das", -30L, 1)).map { (n, m, kept) ->
+            "get_simple_data_table" -> stations?.let {
+                val n = q.queryParameter("stream_id")!!.toInt() - 300
+                var at = time / 1800_000 * 1800 - listOf(0, 30, 0, 60, 30, 0)[n % 6] * 60
+                json(JSONObject().put("epg_listings", JSONArray(earlier[n].map { (title, minutes) ->
+                    JSONObject().put("title", android.util.Base64.encodeToString(title.toByteArray(), android.util.Base64.NO_WRAP)).put("has_archive", 1)
+                        .put("stop_timestamp", "$at").also { at -= minutes * 60 }.put("start_timestamp", "$at")
+                        .put("start", java.time.LocalDateTime.ofEpochSecond(at, 0, java.time.ZoneOffset.UTC).toString())
+                })))
+            } ?: json(JSONObject().put("epg_listings", JSONArray(listOf(Triple("Uralt", -7200L, 1), Triple("Gelöscht", -210L, 0), Triple("Der alte Krimi", -120L, 1), Triple("Jetzt läuft das", -30L, 1)).map { (n, m, kept) ->
                 val at = time / 1000 + m * 60
                 JSONObject().put("title", android.util.Base64.encodeToString(n.toByteArray(), android.util.Base64.NO_WRAP)).put("has_archive", kept)
                     .put("start", java.time.LocalDateTime.ofEpochSecond(at + 7200, 0, java.time.ZoneOffset.UTC).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")))

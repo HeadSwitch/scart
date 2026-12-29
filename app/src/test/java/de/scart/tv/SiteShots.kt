@@ -5,8 +5,10 @@ import de.scart.tv.data.Playable
 import de.scart.tv.ui.Cloud
 import de.scart.tv.ui.Screen
 import de.scart.tv.ui.Skins
+import de.scart.tv.ui.WelcomeStep
 import java.util.Calendar
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
@@ -29,6 +31,14 @@ class SiteShots : UiBase() {
             "Classic Film" to listOf("Shorts" to 60, "The silent hour" to 120, "Behind the camera" to 60),
             "Kids Club" to listOf("Moon mouse" to 60, "Good night, bear" to 30, "Music box" to 90, "Lullabies" to 60),
         )
+        fake.earlier = listOf(
+            listOf("Island doctors" to 60, "Home and garden" to 60, "Noon report" to 60),
+            listOf("Street food" to 45, "The old bridge" to 60, "City walk" to 60),
+            listOf("River of stones" to 60, "Night birds" to 90),
+            listOf("Cycling, final stage" to 120, "Training day" to 60),
+            listOf("The paper moon" to 90, "Newsreel" to 60),
+            listOf("Little rocket" to 30, "Paint box" to 45, "Bear and fox" to 60),
+        )
         runBlocking {
             fake.english().connected()
             val s = lib.dao.title("s1")!!
@@ -50,11 +60,27 @@ class SiteShots : UiBase() {
         until("Serie") { "3" in focused }
         settle(30)
         shot("repo-show")
+        press(RIGHT, RIGHT, RIGHT)
+        assertEquals("Already seen", focused)
+        press(OK)
+        until("Auswahl") { shown("Mark as watched") }
+        settle(20)
+        shot("repo-seen")
+        press(BACK)
 
         rule.runOnUiThread { app.switch(Screen.Guide) }
         until("Programm") { shown("The lighthouse keeper") && shown("Moon mouse") }
-        press(DOWN, RIGHT)
+        press(LEFT)
+        until("Rueckblick") { shown("Watch again") && shown("Street food") }
+        settle(20)
         shot("repo-guide")
+
+        rule.runOnUiThread { app.switch(Screen.Home); app.welcome.go(WelcomeStep.Hello) }
+        until("Hallo") { shown("Hello.") }
+        settle(40)
+        shot("repo-setup")
+        rule.runOnUiThread { app.welcome.finish() }
+        settle()
 
         // Die Quelle steckt hinter Cloudflare: Die Wolke verschluckt gerade ein Paket.
         fake.watch.follow("xtream.example", "104.21.7.7")

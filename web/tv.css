@@ -69,6 +69,7 @@
 .buttons { display: flex; align-items: center; gap: calc(var(--u) * 10) }
 .buttons b { display: flex; align-items: center; gap: calc(var(--u) * 10); height: calc(var(--u) * 38); padding: 0 calc(var(--u) * 17); border-radius: 99px; background: rgb(255 255 255 / .13); white-space: pre; transition: transform 140ms var(--ease-out) }
 .buttons b[hidden] { display: none }
+.buttons b.set { background: rgb(255 255 255 / .26) }
 .buttons b.at { background: var(--accent); color: var(--ink) }
 .glass .down { transform: scale(.96) }
 .buttons .i { width: calc(var(--u) * 16); height: calc(var(--u) * 16) }
@@ -109,14 +110,18 @@
 .info { display: flex; align-items: center; height: calc(var(--u) * 58) }
 .info span { width: calc(var(--u) * 178); color: var(--soft) }
 .info strong { font-size: calc(var(--u) * 19) }
+.guide .again { margin-right: calc(var(--u) * 14); padding: calc(var(--u) * 4) calc(var(--u) * 10); font-size: calc(var(--u) * 12); font-weight: 400; color: var(--soft) }
+.guide .again[hidden] { display: none }
 .hours { display: flex; height: calc(var(--u) * 27); font-size: calc(var(--u) * 13) }
 .hours i { width: calc(var(--u) * 178) }
 .hours span { flex: 1 }
 .channels { position: relative; flex: 1 }
 .channel { display: flex; align-items: center; height: calc(var(--u) * 50); margin-bottom: calc(var(--u) * 4); border-radius: calc(var(--u) * 8) }
-.channel strong { width: calc(var(--u) * 178); padding-left: calc(var(--u) * 10); color: var(--soft) }
+.channel strong { width: calc(var(--u) * 178); padding-left: calc(var(--u) * 10); color: var(--soft); display: flex; align-items: center }
 .channel.at { box-shadow: inset 0 0 0 max(1px, calc(var(--u) * 1)) var(--paper) }
 .channel.at strong { color: var(--paper) }
+.channel .i { width: calc(var(--u) * 12); height: calc(var(--u) * 12); margin-left: calc(var(--u) * 6); color: var(--dim); flex: none }
+.shows .gone span { color: var(--dim) }
 .shows { position: relative; flex: 1; height: calc(100% - var(--u) * 6); margin-right: calc(var(--u) * 3) }
 .shows div { position: absolute; top: 0; bottom: 0; border-right: calc(var(--u) * 3) solid transparent }
 .shows span { display: block; height: 100%; padding: 0 calc(var(--u) * 9); line-height: calc(var(--u) * 44); font-size: calc(var(--u) * 13); background: var(--tile); border-radius: calc(var(--u) * 8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
