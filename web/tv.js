@@ -98,8 +98,8 @@ const TV = (() => {
     if (old !== el) { old?.classList.remove('at'); el.classList.add('at') }
     if (!el.closest('.side-bar')) spot[state.screen] = el.dataset.key
     if (!how.still) reveal(el)
-    // Im Menue klappen die Namen aus. Die Maus allein oeffnet es nicht, sonst laeuft ihr der Inhalt davon.
-    glass.classList.toggle('menu', !!el.closest('.side-bar') && (!how.still || glass.classList.contains('menu')))
+    // Im Menue klappen die Namen aus.
+    glass.classList.toggle('menu', !!el.closest('.side-bar'))
     if (state.screen === 'settings' && el.dataset.key !== 'out') leaving(false)
     if (heroes.includes(state.screen) && el.dataset.film) hero(el.dataset.film, how.slow)
     // Als gewaehlt gilt eine Jahreszeit nur, wenn der Besucher sie angesteuert hat.
@@ -420,10 +420,16 @@ const TV = (() => {
 
   // ---- Maus, Finger, Fernbedienung, Tasten
   const target = e => e.target.closest('[data-key]')
+  const open = () => glass.classList.contains('menu')
+  // Nach einem Klick im Menue bleibt es zu, bis die Maus es verlassen hat: Sonst laege es gleich wieder ueber der neuen Ansicht.
+  let finger = false, settled = false
+  glass.addEventListener('pointerdown', e => { finger = e.pointerType !== 'mouse' })
+  glass.addEventListener('pointerleave', e => { settled = false; if (e.pointerType === 'mouse' && open()) inside({ still: true }) })
   glass.addEventListener('pointermove', e => {
     if (e.pointerType !== 'mouse') return
     if (state.screen === 'player') wake()
-    const el = target(e)
+    const el = target(e), bar = e.target.closest('.side-bar')
+    if (bar) { if (settled) return } else { settled = false; if (open()) return inside({ still: true }) }
     if (el && !el.classList.contains('at') && state.screen !== 'look') focus(el, { still: true, slow: true })
   })
   glass.addEventListener('click', e => {
@@ -437,6 +443,9 @@ const TV = (() => {
     }
     const el = target(e)
     if (!el) return state.screen === 'player' && key('ok')
+    // Der erste Fingertipp klappt das Menue auf, der zweite waehlt.
+    if (finger && el.closest('.side-bar') && !open()) return focus(el, { still: true })
+    if (el.closest('.side-bar')) settled = !finger
     const ready = el.classList.contains('at')
     focus(el, { still: ready })
     // Auf der Startseite waehlt der erste Fingertipp nur aus, sonst saehe man das Bild nie.
