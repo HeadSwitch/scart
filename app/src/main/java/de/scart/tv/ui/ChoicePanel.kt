@@ -16,8 +16,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,6 +28,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,8 +47,15 @@ class PanelRow(val label: String, val note: String? = null)
 fun ChoicePanel(title: String, rows: List<PanelRow>, chosen: Int, onPick: (Int) -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    // Nach langem Druecken ist OK noch unten. Erst ein neuer Druck waehlt hier etwas aus.
+    var fresh by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxHeight().width(340.dp).background(Skins.now.panel.copy(alpha = .99f)).padding(24.dp, 32.dp)
+            .onPreviewKeyEvent { e ->
+                if (e.key !in OK_KEYS) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) fresh = true
+                !fresh
+            }
             .focusProperties { onExit = { cancelFocusChange() } }.focusGroup(),
         Arrangement.spacedBy(12.dp),
     ) {

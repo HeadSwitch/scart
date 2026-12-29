@@ -75,8 +75,11 @@ fun OwnScreen(app: Ui, own: OwnMedia) {
     val debrid = own.storage == Storage.Debrid
     val version by own.version.collectAsState()
     LaunchedEffect(Unit) { own.refreshIfOld() }
-    ShelfScreen(app, version, tr(if (debrid) R.string.debrid_empty else R.string.own_empty), version, own.sync) {
-        listOf(
+    val kinds = listOf(own.storage.movie, own.storage.series)
+    val going by remember(own) { lib.dao.continueWatching(kinds) }.collectAsState(null)
+    val g = going
+    ShelfScreen(app, version to g, tr(if (debrid) R.string.debrid_empty else R.string.own_empty), version, own.sync) {
+        if (g == null) null else listOfNotNull(continueShelf(g)) + listOf(
             own.storage.movie to tr(if (debrid) R.string.movies else R.string.own_movies),
             own.storage.series to tr(if (debrid) R.string.series else R.string.own_series),
         ).mapNotNull { (kind, name) ->

@@ -1,5 +1,6 @@
 package de.scart.tv.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -30,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -51,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.scart.tv.R
+import de.scart.tv.data.Continue
 import de.scart.tv.data.LIVE
 import de.scart.tv.data.Library
 import de.scart.tv.data.MOVIE
@@ -61,6 +65,7 @@ import de.scart.tv.data.Title
 import de.scart.tv.tr
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 const val ROW_SIZE = 24
@@ -104,7 +109,7 @@ fun HomeScreen(app: Ui) {
     val b = shows
     ShelfScreen(app, listOf(g, f, a, b), tr(R.string.library_empty)) {
         if (g == null || f == null || a == null || b == null) null else buildList {
-            if (g.isNotEmpty()) add(Shelf("continue", tr(R.string.continue_watching), true, null) { g.map { Card(it.title, it.progress) } })
+            continueShelf(g)?.let(::add)
             chart(MOVIE, a)?.let(::add)
             chart(SERIES, b)?.let(::add)
             val (channels, titles) = f.partition { it.kind == LIVE }
@@ -114,6 +119,9 @@ fun HomeScreen(app: Ui) {
         }
     }
 }
+
+fun continueShelf(all: List<Continue>): Shelf? =
+    if (all.isEmpty()) null else Shelf("continue", tr(R.string.continue_watching), true, null) { all.map { Card(it.title, it.progress) } }
 
 private fun chart(kind: Int, titles: List<Title>): Shelf? =
     if (titles.isEmpty()) null
@@ -183,6 +191,8 @@ fun ShelfScreen(
     }
     FollowFocus(app.library, m.title, m.hero)
     val scope = rememberCoroutineScope()
+    /** Offenes Menue einer Kachel aus "Weiterschauen" und wohin der Fokus danach zurueckgeht. */
+    var menu by remember { mutableStateOf<Pair<Card, FocusRequester>?>(null) }
 
     Box(Modifier.fillMaxSize()) {
         Backdrop(m.hero.value?.takeIf { it.title.kind != LIVE })
@@ -207,17 +217,50 @@ fun ShelfScreen(
                             if (shelf.id !in m.content) m.content[shelf.id] = shelf.load()
                         }
                         CompositionLocalProvider(LocalBringIntoViewSpec provides horizontal) {
-                            ShelfRow(app, m, shelf, shelf === shelves.first()) { key -> scope.launch { app.library.toggleFavorite(key) } }
+                            ShelfRow(app, m, shelf, shelf === shelves.first(), { card, back -> menu = card to back }) { key -> scope.launch { app.library.toggleFavorite(key) } }
                         }
                     }
                 }
             }
         }
+        menu?.let { (card, _) ->
+            BackHandler { menu = null }
+            Box(Modifier.align(Alignment.CenterEnd)) { ContinuePanel(app, card) { menu = null } }
+        }
+    }
+    menu?.let { (_, back) -> DisposableEffect(back) { onDispose { runCatching { back.requestFocus() } } } }
+}
+
+/** Was sich mit einer Kachel aus "Weiterschauen" machen laesst. */
+@Composable
+private fun ContinuePanel(app: Ui, card: Card, close: () -> Unit) {
+    val lib = app.library
+    val t = card.title
+    val favorite by produceState<Boolean?>(null) { value = lib.dao.isFavorite(lib.dao.family(t.key).ifEmpty { listOf(t.key) }).first() }
+    val known = favorite ?: return
+    val p = card.progress
+    ChoicePanel(
+        t.name,
+        listOf(
+            PanelRow(tr(R.string.seen_mark), p?.season?.let { tr(R.string.season_episode, it, p.number ?: 0) }),
+            PanelRow(tr(R.string.continue_remove), tr(R.string.continue_remove_text)),
+            PanelRow(tr(if (known) R.string.favorite_remove else R.string.favorite_add)),
+        ),
+        -1,
+    ) { i ->
+        app.background.launch {
+            when (i) {
+                0 -> lib.setWatched(t, if (t.series) lib.dao.episodes(t.key).filter { it.key == p?.key } else emptyList(), true)
+                1 -> lib.leave(t)
+                else -> lib.toggleFavorite(t.key)
+            }
+        }
+        close()
     }
 }
 
 @Composable
-private fun ShelfRow(app: Ui, m: ShelfMemory, shelf: Shelf, first: Boolean, onFavorite: (String) -> Unit) {
+private fun ShelfRow(app: Ui, m: ShelfMemory, shelf: Shelf, first: Boolean, onMenu: (Card, FocusRequester) -> Unit, onFavorite: (String) -> Unit) {
     val items = m.content[shelf.id]
     val state = m.rows.getOrPut(shelf.id) { LazyListState() }
     val firstItem = remember { FocusRequester() }
@@ -251,7 +294,7 @@ private fun ShelfRow(app: Ui, m: ShelfMemory, shelf: Shelf, first: Boolean, onFa
                     else p?.let { tr(R.string.time_left, duration(((it.duration - it.position) / 60_000).toInt().coerceAtLeast(1))) }
                     WideCard(
                         t.title.name, note, wideImage(app, t.title), p?.fraction ?: 0f, open, mod,
-                        onLongClick = { onFavorite(t.title.key) }, onFocus = onFocus,
+                        onLongClick = { onMenu(t, focus) }, onFocus = onFocus,
                     )
                 } else if (t.title.kind == LIVE) ChannelCard(
                     t.title.name, t.title.poster, open, mod, onLongClick = { onFavorite(t.title.key) }, onFocus = onFocus,

@@ -39,7 +39,7 @@ The guide shows up to 36 hours, depending on your source. An XMLTV guide can fil
 
 | Button | What it does |
 |---|---|
-| Hold select | Add or remove a favorite |
+| Hold select | Add or remove a favorite. On an episode or under Continue watching: mark as watched and more |
 | Left / right while watching | Skip 10 seconds, hold to go faster |
 | Up / down on live TV | Change channel |
 

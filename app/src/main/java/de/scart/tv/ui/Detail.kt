@@ -94,6 +94,8 @@ fun DetailScreen(app: Ui, key: String) {
     val progress by remember(family) { lib.dao.progressOf(family) }.collectAsState(null)
     val favorite by remember(family) { lib.dao.isFavorite(family) }.collectAsState(false)
     var choosing by remember { mutableStateOf(false) }
+    /** Zu welcher Folge gerade gefragt wird, was gesehen ist, und wohin der Fokus danach zurueckgeht. */
+    var marking by remember { mutableStateOf<Pair<Episode?, FocusRequester>?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -156,7 +158,7 @@ fun DetailScreen(app: Ui, key: String) {
                     Column(Modifier.height(if (title.series) 340.dp else 400.dp).padding(start = 48.dp, bottom = 18.dp), Arrangement.Bottom) {
                         HeroInfo(facts, plotLines = 5)
                         Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(10.dp)) {
-                            Actions(app, m, title, current, seen, favorite, toTop, { scope.launch { lib.toggleFavorite(key) } }) { choosing = true }
+                            Actions(app, m, title, current, seen, favorite, toTop, { scope.launch { lib.toggleFavorite(key) } }, { back -> marking = current to back }) { choosing = true }
                         }
                     }
                 }
@@ -166,7 +168,7 @@ fun DetailScreen(app: Ui, key: String) {
                         when {
                             all == null -> Txt(tr(R.string.episodes_loading), Modifier.padding(48.dp, 12.dp), color = Dim)
                             all.isEmpty() -> Txt(m.error ?: tr(R.string.episodes_none), Modifier.padding(48.dp, 12.dp), color = Dim, lines = 2)
-                            else -> Episodes(app, m, title, all, seasons, season, current, seen)
+                            else -> Episodes(app, m, title, all, seasons, season, current, seen) { e, back -> marking = e to back }
                         }
                     }
                 }
@@ -212,7 +214,12 @@ fun DetailScreen(app: Ui, key: String) {
                 }
             }
         }
+        marking?.let { (e, _) ->
+            BackHandler { marking = null }
+            Box(Modifier.align(Alignment.CenterEnd)) { SeenPanel(app, title, m.episodes.orEmpty(), e, season, seen) { marking = null } }
+        }
     }
+    marking?.let { (_, back) -> DisposableEffect(back) { onDispose { runCatching { back.requestFocus() } } } }
     // Aus der Auswahl zurueck auf den Knopf, der sie geoeffnet hat.
     if (choosing) DisposableEffect(Unit) { onDispose { runCatching { m.copyButton.requestFocus() } } }
 }
@@ -220,7 +227,7 @@ fun DetailScreen(app: Ui, key: String) {
 @Composable
 private fun Actions(
     app: Ui, m: DetailMemory, title: Title, current: Episode?, seen: List<Progress>, favorite: Boolean,
-    toTop: () -> Unit, onFavorite: () -> Unit, onCopies: () -> Unit,
+    toTop: () -> Unit, onFavorite: () -> Unit, onSeen: (FocusRequester) -> Unit, onCopies: () -> Unit,
 ) {
     val main = remember { FocusRequester() }
     val mine: () -> Unit = {
@@ -246,11 +253,49 @@ private fun Actions(
         if (ready) Modifier else Modifier.focusRequester(main), if (favorite) Icons.HeartFull else Icons.Heart, onFocus = mine,
     )
     if (m.copies.size > 1) Pill(tr(R.string.copy_is, m.copy?.label.orEmpty()), onCopies, Modifier.focusRequester(m.copyButton), Icons.Copies, onFocus = mine)
+    val watched = !title.series && seen.any { it.key == title.key && it.finished }
+    val seenButton = remember { FocusRequester() }
+    if (ready) Pill(
+        tr(if (watched) R.string.seen else R.string.seen_already),
+        { if (title.series) onSeen(seenButton) else app.background.launch { app.library.setWatched(title, emptyList(), !watched) } },
+        Modifier.focusRequester(seenButton), Icons.Check, selected = watched, onFocus = mine,
+    )
+}
+
+/** Folge, alles bis dahin, Staffel oder Serie als gesehen markieren. Ist alles davon gesehen, nimmt OK es zurueck. */
+@Composable
+private fun SeenPanel(app: Ui, title: Title, all: List<Episode>, episode: Episode?, season: Int?, seen: List<Progress>, close: () -> Unit) {
+    val done = remember(seen) { seen.filter { it.finished }.mapTo(HashSet()) { it.key } }
+    val choices = remember(all, episode, season) {
+        buildList {
+            if (episode != null) {
+                add(tr(R.string.season_episode, episode.season, episode.number) to listOf(episode))
+                val until = all.filter { it.season == episode.season }.let { s -> s.take(s.indexOf(episode) + 1) }
+                if (until.size > 1) add(tr(R.string.seen_until, episode.number) to until)
+            }
+            val here = episode?.season ?: season
+            if (here != null) add((if (here == 0) tr(R.string.extras) else tr(R.string.season, here)) to all.filter { it.season == here })
+            if (all.any { it.season != here }) add(tr(R.string.seen_series) to all)
+        }
+    }
+    ChoicePanel(
+        tr(R.string.seen_mark),
+        choices.map { (name, list) ->
+            val n = list.count { it.key in done }
+            PanelRow(name, if (n == list.size) tr(R.string.seen_undo) else if (list.size == 1) tr(R.string.seen_not) else tr(R.string.seen_count, n, list.size))
+        },
+        -1,
+    ) { i ->
+        val list = choices[i].second
+        app.background.launch { app.library.setWatched(title, list, !list.all { it.key in done }) }
+        close()
+    }
 }
 
 @Composable
 private fun Episodes(
     app: Ui, m: DetailMemory, title: Title, all: List<Episode>, seasons: List<Int>, season: Int?, current: Episode?, seen: List<Progress>,
+    onSeen: (Episode, FocusRequester) -> Unit,
 ) = Column {
     val list = remember(all, season) { all.filter { it.season == season } }
     val byKey = remember(seen) { seen.associateBy { it.key } }
@@ -285,7 +330,7 @@ private fun Episodes(
                 "${e.number}. ${e.label}", e.minutes?.let(::duration), e.image ?: m.facts?.backdrop, p?.fraction ?: 0f,
                 { app.open(Screen.Play(title.key, e.key, restart = false)) },
                 (if (e.key == anchor) Modifier.focusRequester(enter) else Modifier).focusRequester(focus),
-                done = p?.finished == true, onFocus = { m.focus = e.key },
+                done = p?.finished == true, onLongClick = { onSeen(e, focus) }, onFocus = { m.focus = e.key },
             )
         }
     }

@@ -75,6 +75,15 @@ abstract class UiBase {
         settle(3)
     }
 
+    /** OK lange gedrueckt, mit den Wiederholungen, die eine echte Fernbedienung dabei schickt. */
+    fun holdOk() {
+        fun send(action: Int, repeat: Int) = rule.runOnUiThread { rule.activity.dispatchKeyEvent(KeyEvent(0, 0, action, OK, repeat)) }
+        send(KeyEvent.ACTION_DOWN, 0)
+        repeat(12) { settle(1); send(KeyEvent.ACTION_DOWN, it + 1) }
+        send(KeyEvent.ACTION_UP, 0)
+        settle(3)
+    }
+
     /** Beschriftung des Elements mit Fokus. */
     val focused: String
         get() {

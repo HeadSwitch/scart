@@ -191,6 +191,13 @@ private const val BEST = "(CASE WHEN $KIDS THEN NOT EXISTS (SELECT 1 FROM Twin w
 private const val BEST_HERE = "NOT EXISTS (SELECT 1 FROM Twin w WHERE w.key = t.key AND w.shadowed)"
 private const val VISIBLE = "NOT EXISTS (SELECT 1 FROM CategoryRule r WHERE r.kind = t.kind AND r.id = t.categoryId AND r.hidden) AND $ALLOWED"
 
+/** Je Titel der letzte Stand, egal in welcher Fassung, und nur, wenn er nicht zu Ende ist. */
+private const val GOING = "SELECT t.*, p.key AS p_key, p.titleKey AS p_titleKey, p.position AS p_position, p.duration AS p_duration, " +
+    "p.updated AS p_updated, p.finished AS p_finished, p.season AS p_season, p.number AS p_number, p.profile AS p_profile " +
+    "FROM (SELECT x.key AS latest, MAX(x.updated) FROM Progress x LEFT JOIN Twin w ON w.key = x.titleKey " +
+    "WHERE x.profile = $ME GROUP BY COALESCE(w.head, x.titleKey)) JOIN Progress p ON p.key = latest AND p.profile = $ME JOIN Title t ON t.key = p.titleKey " +
+    "WHERE p.finished = 0 AND $VISIBLE"
+
 @Dao
 interface LibraryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -451,15 +458,16 @@ interface LibraryDao {
     @Query("DELETE FROM Progress WHERE titleKey IN (:titleKeys) AND season IS :season AND number IS :number AND profile = :profile")
     suspend fun forgetProgress(titleKeys: List<String>, season: Int?, number: Int?, profile: Int)
 
-    /** Je Titel der letzte Stand, egal in welcher Fassung, und nur, wenn er nicht zu Ende ist. */
-    @Query(
-        "SELECT t.*, p.key AS p_key, p.titleKey AS p_titleKey, p.position AS p_position, p.duration AS p_duration, " +
-            "p.updated AS p_updated, p.finished AS p_finished, p.season AS p_season, p.number AS p_number, p.profile AS p_profile " +
-            "FROM (SELECT x.key AS latest, MAX(x.updated) FROM Progress x LEFT JOIN Twin w ON w.key = x.titleKey " +
-            "WHERE x.profile = $ME GROUP BY COALESCE(w.head, x.titleKey)) JOIN Progress p ON p.key = latest AND p.profile = $ME JOIN Title t ON t.key = p.titleKey " +
-            "WHERE p.finished = 0 AND $VISIBLE ORDER BY p.updated DESC LIMIT 30"
-    )
+    @Query("$GOING ORDER BY p.updated DESC LIMIT 30")
     fun continueWatching(): Flow<List<Continue>>
+
+    /** Dasselbe fuer einen einzelnen Bereich. */
+    @Query("$GOING AND t.kind IN (:kinds) ORDER BY p.updated DESC LIMIT 30")
+    fun continueWatching(kinds: List<Int>): Flow<List<Continue>>
+
+    /** Vergisst angefangene Stellen. Was zu Ende ist, bleibt gesehen. */
+    @Query("DELETE FROM Progress WHERE titleKey IN (:titleKeys) AND finished = 0 AND profile = :profile")
+    suspend fun forgetOpen(titleKeys: List<String>, profile: Int)
 
     @Query("SELECT t.* FROM Favorite f JOIN Title t ON t.key = f.titleKey LEFT JOIN Twin w ON w.key = t.key WHERE f.profile = $ME AND $VISIBLE GROUP BY COALESCE(w.head, t.key) ORDER BY MAX(f.added) DESC")
     fun favorites(): Flow<List<Title>>

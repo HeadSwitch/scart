@@ -1,6 +1,7 @@
 package de.scart.tv.data
 
 import android.content.Context
+import androidx.room.withTransaction
 import de.scart.tv.Language
 import de.scart.tv.Msg
 import de.scart.tv.R
@@ -468,6 +469,48 @@ class Library(
             )
         }
     }
+
+    /**
+     * Markiert einen Film oder [episodes] von Hand als gesehen oder nimmt es zurueck. Danach geht es mit der naechsten offenen
+     * Folge weiter. Ist gerade eine andere angefangen, bleibt "Weiterschauen" dort.
+     */
+    suspend fun setWatched(title: Title, episodes: List<Episode>, on: Boolean) {
+        val family = family(title.key)
+        val t = now()
+        db.withTransaction {
+            val me = dao.me()
+            val all = if (title.series) dao.episodes(title.key) else emptyList()
+            val parts: List<Episode?> = if (title.series) all.filter { e -> episodes.any { it.key == e.key } } else listOf(null)
+            if (parts.isEmpty()) return@withTransaction
+            fun Progress.fits(e: Episode?) = e == null || season == e.season && number == e.number
+            val before = dao.progressNow(family)
+            parts.forEach { dao.forgetProgress(family, it?.season, it?.number, me) }
+            val rest = before.filter { p -> parts.none { p.fits(it) } }
+            // Eine nachgerueckte Folge, die noch niemand angefangen hat, wird unten neu bestimmt.
+            val (waiting, real) = rest.partition { !it.finished && it.position == 0L }
+            waiting.forEach { dao.forgetProgress(family, it.season, it.number, me) }
+            // Nur was zuletzt lief zaehlt, nicht eine frueher abgebrochene Folge.
+            val open = before.firstOrNull { it.finished || it.position > 0 }?.takeIf { !it.finished && it in real }
+            if (on) {
+                val from = if (open != null) open.updated - parts.size - 1 else t
+                parts.forEachIndexed { i, e ->
+                    val length = before.firstOrNull { it.fits(e) }?.duration?.takeIf { it > 0 } ?: 1
+                    dao.putProgress(Progress(e?.key ?: title.key, title.key, length, length, from + i, true, e?.season, e?.number, me))
+                }
+            }
+            if (open != null || !title.series) return@withTransaction
+            val last = if (on) all.indexOf(parts.last()) else real.firstOrNull()?.takeIf { it.finished }?.let { p -> all.indexOfFirst { p.fits(it) } } ?: return@withTransaction
+            val done = real.filter { it.finished }
+            val next = all.drop(last + 1).firstOrNull { e -> done.none { it.fits(e) } && !(on && e in parts) } ?: return@withTransaction
+            val known = real.firstOrNull { it.fits(next) }
+            dao.forgetProgress(family, next.season, next.number, me)
+            val at = if (on) t + parts.size else real.first().updated + 1
+            dao.putProgress(Progress(next.key, title.key, known?.position ?: 0, known?.duration ?: 0, at, false, next.season, next.number, me))
+        }
+    }
+
+    /** Nimmt einen Titel aus "Weiterschauen". Gesehene Folgen bleiben gesehen. */
+    suspend fun leave(title: Title) = dao.forgetOpen(family(title.key), dao.me())
 
     suspend fun toggleFavorite(key: String) {
         if (dao.removeFavorite(family(key)) == 0) dao.addFavorite(Favorite(key, now(), dao.me()))

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -103,6 +105,15 @@ class Playback(val player: Player, private val library: Library, private val sco
         private set
     var tracks by mutableStateOf(Tracks.EMPTY)
         private set
+
+    /** Was der Einschlaf-Timer noch laesst, null ohne Timer. */
+    var sleepLeft by mutableStateOf<Long?>(null)
+        private set
+    /** Schluss nach der laufenden Folge statt nach einer Zeit. */
+    var sleepAfter by mutableStateOf(false)
+        private set
+    /** Gleich ist Schluss. Wer noch wach ist, drueckt irgendeine Taste. */
+    val drowsy get() = sleepLeft.let { it != null && it <= DROWSY }
 
     /** Ziel beim Spulen. Erst wenn die Taste kurz ruht, wird wirklich gesprungen. */
     var target by mutableStateOf<Long?>(null)
@@ -296,6 +307,21 @@ class Playback(val player: Player, private val library: Library, private val sco
         tracks = player.currentTracks
     }
 
+    /** Stellt den Einschlaf-Timer, ohne Angaben ist er aus. */
+    fun sleep(after: Long? = null, episode: Boolean = false) {
+        sleepLeft = after
+        sleepAfter = episode
+    }
+
+    /** Laesst den Timer um [ms] weiterlaufen. Danach ist die Wiedergabe zu Ende. */
+    fun doze(ms: Long) {
+        val left = (sleepLeft ?: return) - ms
+        sleepLeft = left.coerceAtLeast(0)
+        if (left > 0) return
+        player.pause()
+        ended = true
+    }
+
     fun stopped() {
         foreground = false
         player.pause()
@@ -330,7 +356,7 @@ class Playback(val player: Player, private val library: Library, private val sco
         transition?.cancel()
         transition = session.launch {
             library.saveProgress(c, d, d)
-            val n = library.next(c)
+            val n = if (sleepAfter) null else library.next(c)
             if (n != null) start(n, restart = false) else ended = true
         }
     }
@@ -375,9 +401,13 @@ class Playback(val player: Player, private val library: Library, private val sco
     }
 }
 
-private enum class Panel { Audio, Text, Copy }
+private enum class Panel { Audio, Text, Copy, Sleep }
 
-private val OK_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+/** So lange vor dem Ende kuendigt der Einschlaf-Timer sich an. */
+private const val DROWSY = 30_000L
+private const val MINUTE = 60_000L
+
+internal val OK_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -411,6 +441,7 @@ fun PlayerScreen(app: Ui, screen: Screen.Play) {
         while (true) {
             delay(500)
             pb.read()
+            pb.doze(500)
             if (++n % 10 == 0 && pb.playing) pb.save()
         }
     }
@@ -468,6 +499,10 @@ fun PlayerScreen(app: Ui, screen: Screen.Play) {
             // Compose nimmt "Zurueck" sonst selbst, um den Fokus von der Leiste zu loesen.
             if (e.key == Key.Back) {
                 if (e.type == KeyEventType.KeyUp) back()
+                return@onPreviewKeyEvent true
+            }
+            if (pb.drowsy && e.type == KeyEventType.KeyDown) {
+                pb.sleep()
                 return@onPreviewKeyEvent true
             }
             if (pb.live && e.type == KeyEventType.KeyDown && panel == null) {
@@ -528,9 +563,15 @@ fun PlayerScreen(app: Ui, screen: Screen.Play) {
                 if (p == Panel.Copy) CopyPanel(app.library, pb.copies, pb.current?.title?.key) {
                     panel = null
                     pb.switchTo(it)
-                } else TrackPanel(pb, p) { panel = null }
+                } else if (p == Panel.Sleep) SleepPanel(pb) { panel = null } else TrackPanel(pb, p) { panel = null }
             }
         }
+        // Leise am Rand, damit es niemanden weckt.
+        if (pb.drowsy && pb.error == null) Txt(
+            tr(R.string.sleep_soon),
+            Modifier.align(Alignment.TopEnd).padding(48.dp, 32.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xB3000000)).padding(18.dp, 10.dp),
+            size = 15.sp, color = Soft,
+        )
         pb.error?.let { Failure(it, pb::retry, if (pb.copies.size > 1) pb::nextCopy else null) { app.back() } }
     }
 }
@@ -571,6 +612,9 @@ private fun Controls(library: Library, pb: Playback, bar: FocusRequester, onButt
             if (tracksOf(pb.tracks, C.TRACK_TYPE_TEXT).isNotEmpty()) add(Triple(tr(R.string.subtitles), Icons.Subtitles) { onPanel(Panel.Text) })
             if (pb.copies.size > 1) add(Triple(tr(R.string.copy), Icons.Copies) { onPanel(Panel.Copy) })
             if (pb.next != null) add(Triple(tr(R.string.next_episode), Icons.Next, pb::playNext))
+            val left = pb.sleepLeft
+            val sleep = if (pb.sleepAfter) tr(R.string.sleep_after) else if (left != null) tr(R.string.sleep_left, ((left + MINUTE - 1) / MINUTE).toInt()) else tr(R.string.sleep)
+            add(Triple(sleep, Icons.Moon) { onPanel(Panel.Sleep) })
         }
         val firstButton = remember { FocusRequester() }
         DisposableEffect(Unit) { onDispose { onButtons(false) } }
@@ -626,6 +670,23 @@ private fun TrackPanel(pb: Playback, panel: Panel, close: () -> Unit) {
     ) { i ->
         val pick = list.getOrNull(if (off) i - 1 else i)
         pb.select(pick?.group, pick?.index ?: 0, type)
+        close()
+    }
+}
+
+@Composable
+private fun SleepPanel(pb: Playback, close: () -> Unit) {
+    val times = listOf(15, 30, 45, 60, 90)
+    // Ohne naechste Folge ist nach dem Film ohnehin Schluss.
+    val after = pb.next != null || pb.sleepAfter
+    val rows = listOf(PanelRow(tr(R.string.sleep_off))) + times.map { PanelRow(tr(R.string.sleep_minutes, it)) } +
+        if (after) listOf(PanelRow(tr(R.string.sleep_after))) else emptyList()
+    ChoicePanel(tr(R.string.sleep), rows, if (pb.sleepAfter) rows.lastIndex else if (pb.sleepLeft == null) 0 else -1) { i ->
+        when {
+            i == 0 -> pb.sleep()
+            i <= times.size -> pb.sleep(times[i - 1] * MINUTE)
+            else -> pb.sleep(episode = true)
+        }
         close()
     }
 }

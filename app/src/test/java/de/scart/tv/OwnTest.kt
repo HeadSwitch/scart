@@ -449,6 +449,13 @@ class DebridScreenTest : UiBase() {
         until("Serienseite") { focused == "Abspielen  S1 F1" }
         press(OK)
         until("spielt von dort") { player.opened.lastOrNull()?.contains("/dav/Serien/Dark/") == true }
+        runBlocking { fake.library.saveProgress(Playable(fake.library.dao.title("m1")!!, null), 600_000, 5_000_000) }
+        rule.runOnUiThread { player.move(600_000); app.back() }
+        until("gemerkt") { runBlocking { fake.library.dao.continueWatching().first().size == 2 } }
+        rule.runOnUiThread { app.switch(Screen.Debrid) }
+        until("Weiterschauen steht auch hier") { shown("Weiterschauen") && focused == "Dark" }
+        assertFalse("nur mit den eigenen Titeln", shown("übrig") || shown("Noch 1 Std."))
+        shot("59-debrid-weiter")
     }
 
     /** Mehr Bereiche gibt es nicht: Alle muessen auf den Schirm passen. */
