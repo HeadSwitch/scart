@@ -35,10 +35,21 @@
 .words { position: absolute; width: calc(var(--u) * 470) }
 .words .meta { margin: calc(var(--u) * 12) 0 calc(var(--u) * 6) }
 
-.side-bar { position: absolute; left: calc(var(--u) * 20); top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 10) }
-.side-bar b { display: grid; place-items: center; width: calc(var(--u) * 40); height: calc(var(--u) * 40); border-radius: 50%; color: var(--dim) }
+/* Steht das Ziel im Menue, klappen die Namen aus, und der Inhalt macht Platz. */
+.side-bar { position: absolute; z-index: 1; left: calc(var(--u) * 20); top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 8) }
+.side-bar b { display: flex; align-items: center; width: calc(var(--u) * 40); height: calc(var(--u) * 40); padding: 0 calc(var(--u) * 10); border-radius: 99px; color: var(--dim); font-size: calc(var(--u) * 16); white-space: nowrap; overflow: hidden }
+.side-bar .i { flex: none }
+.side-bar span { margin-left: calc(var(--u) * 16); opacity: 0; transition: opacity 160ms ease }
+.menu .side-bar b { width: max-content; padding-right: calc(var(--u) * 18); color: var(--soft) }
+.menu .side-bar span { opacity: 1 }
+.side-bar div:nth-last-child(2) { margin-top: calc(var(--u) * 16) }
+.young [data-key=to-vpn], .young [data-key=to-settings], .young [data-key=to-debrid] { display: none }
+.with > :not(.side-bar) { transition: transform 240ms var(--ease-out), translate 240ms var(--ease-out), opacity 240ms ease }
+.menu .with.on > :not(.side-bar) { translate: calc(var(--u) * 148) 0; opacity: .45 }
+.pics { transition: opacity 240ms ease }
+.menu .pics { opacity: .5 }
 .side-bar .here { background: rgb(255 255 255 / .12); color: var(--paper) }
-.side-bar b.at { background: var(--accent); color: var(--ink) }
+.side-bar b.at { background: rgb(255 255 255 / .22); color: var(--paper) }
 
 .tile { flex: none; color: var(--soft) }
 .tile .pic { position: relative; border-radius: calc(var(--u) * 8); transition: transform 140ms var(--ease-out) }
@@ -64,6 +75,54 @@
 .deck.kids .resume { display: none }
 .deck.kids, .deck.kids[data-second=true] { transform: none }
 .deck.kids .posters { margin-top: 0 }
+
+/* Filme, Serien und Debrid: oben der Titel, darunter Reihen mit Postern. */
+.movies .words, .series .words, .debrid .words { left: calc(var(--u) * 92); bottom: calc(var(--u) * 282) }
+.movies .deck, .series .deck, .debrid .deck { transform: translateY(calc(var(--u) * -236 * var(--row, 0))) }
+.movies .shelf:first-child, .series .shelf:first-child, .debrid .shelf:first-child { margin-top: 0 }
+.shelf.gone { opacity: 0 }
+
+.favorites > .title, .settings .title { font-size: calc(var(--u) * 24) }
+.favorites > .title { position: absolute; left: calc(var(--u) * 92); top: calc(var(--u) * 28) }
+.favorites > .plot { position: absolute; left: calc(var(--u) * 92); top: calc(var(--u) * 76) }
+.cards { position: absolute; left: calc(var(--u) * 92); top: calc(var(--u) * 76); display: grid; gap: calc(var(--u) * 14) }
+.line-up { display: flex; gap: calc(var(--u) * 14) }
+.cards .pic { width: calc(var(--u) * 122); height: calc(var(--u) * 183) }
+.station .pic { display: grid; place-items: center; padding: calc(var(--u) * 8); text-align: center; font-weight: 500; background: var(--tile) }
+
+.typing { position: absolute; left: calc(var(--u) * 92); top: calc(var(--u) * 28); width: calc(var(--u) * 230); display: grid; gap: calc(var(--u) * 14) }
+.field { display: flex; align-items: center; gap: calc(var(--u) * 10); height: calc(var(--u) * 42); padding: 0 calc(var(--u) * 12); border-radius: calc(var(--u) * 8); background: rgb(255 255 255 / .1); font-size: calc(var(--u) * 16); font-weight: 500; white-space: pre; overflow: hidden }
+.field .i { flex: none; width: calc(var(--u) * 16); height: calc(var(--u) * 16); color: var(--dim) }
+.field .empty { color: var(--dim); font-size: calc(var(--u) * 14); font-weight: 400 }
+.keys { display: grid; grid-template-columns: repeat(6, 1fr); gap: calc(var(--u) * 4) }
+.keys b { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 8); height: calc(var(--u) * 35); border-radius: calc(var(--u) * 8); background: rgb(255 255 255 / .1); font-size: calc(var(--u) * 13) }
+.keys b.at { background: var(--accent); color: var(--ink) }
+.keys .i { width: calc(var(--u) * 16); height: calc(var(--u) * 16) }
+.keys [data-key=speak], .keys [data-key=phone], .keys [data-key=space] { grid-column: span 3 }
+.keys [data-key=clear] { grid-column: span 2 }
+.keys [data-key=space], .keys [data-key=clear] { font-size: calc(var(--u) * 12) }
+.search > .plot { position: absolute; left: calc(var(--u) * 352); top: calc(var(--u) * 40) }
+.search .cards { left: calc(var(--u) * 352); top: calc(var(--u) * 30) }
+
+.sheet { position: absolute; left: calc(var(--u) * 92); right: calc(var(--u) * 40); top: calc(var(--u) * 28) }
+.sheet h4 { font-weight: 600; font-size: calc(var(--u) * 15); margin: calc(var(--u) * 19) 0 calc(var(--u) * 6) }
+.sheet small { display: block; font-size: calc(var(--u) * 13.5); line-height: 1.55 }
+.sheet .long { width: calc(var(--u) * 560) }
+.sheet .buttons { margin-top: calc(var(--u) * 9) }
+.sheet .buttons b { height: calc(var(--u) * 36); font-size: calc(var(--u) * 13) }
+.pair { display: flex; justify-content: space-between }
+.pair > :last-child { width: calc(var(--u) * 210) }
+
+/* Das neue Einrichten: warmes und kuehles Licht wie in der App. */
+.hello .light { position: absolute; inset: 0; background: radial-gradient(60% 62% at 12% 112%, #d67a3a88, transparent), radial-gradient(62% 74% at 74% 114%, #1e809699, transparent) }
+.stecker { position: absolute; left: calc(var(--u) * 92); top: calc(var(--u) * 92); width: calc(var(--u) * 191); height: calc(var(--u) * 79); fill: none; stroke: var(--paper); stroke-width: 3; color: var(--paper) }
+.stecker g path { stroke-width: 9 } .stecker g path + path { stroke: none }
+.hello .title { position: absolute; left: calc(var(--u) * 92); top: calc(var(--u) * 212); font-size: calc(var(--u) * 56) }
+.hello .plot { position: absolute; left: calc(var(--u) * 92); top: calc(var(--u) * 284); width: calc(var(--u) * 470); font-size: calc(var(--u) * 18) }
+.hello .buttons { position: absolute; left: calc(var(--u) * 92); top: calc(var(--u) * 386) }
+
+.toast { position: absolute; left: 50%; bottom: calc(var(--u) * 28); padding: calc(var(--u) * 10) calc(var(--u) * 18); border-radius: 99px; background: var(--paper); color: var(--ink); font-weight: 500; opacity: 0; transform: translate(-50%, 30%); transition: opacity 180ms ease, transform 180ms var(--ease-out); pointer-events: none }
+.toast.on { opacity: 1; transform: translate(-50%, 0) }
 
 .detail .words { left: calc(var(--u) * 48); bottom: calc(var(--u) * 252) }
 .buttons { display: flex; align-items: center; gap: calc(var(--u) * 10) }

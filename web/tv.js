@@ -5,9 +5,60 @@ const root = document.documentElement, calm = matchMedia('(prefers-reduced-motio
 const TV = (() => {
   const box = $('.tv'), glass = $('.glass'), D = JSON.parse($('#data').textContent), T = D.text, up = D.up
   const screens = Object.fromEntries($$('.screen', glass).map(s => [s.dataset.screen, s])), spoken = $('#spoken')
-  const place = {}, state = { screen: 'home', film: 'm1', episode: 3, kids: false, vpn: true, kill: true, picked: false, favorites: new Set(), seen: new Set(), sleep: 0 }
+  const state = { screen: 'home', film: 'm1', episode: 3, kids: false, vpn: true, kill: true, picked: false, favorites: new Set(['m2', 'm6']), seen: new Set(), sleep: 0, show: 's1', typed: '' }
   const listeners = []
   const tell = () => listeners.forEach(f => f(state))
+  // Das Menue ist ueberall dasselbe.
+  const menu = $('.side-bar', screens.home)
+  $$('.side-bar', glass).forEach(b => {
+    if (b === menu) return
+    b.append(...[...menu.children].map(x => x.cloneNode(true)))
+    $$('b', b).forEach(e => e.classList.toggle('here', e.dataset.go === b.dataset.here))
+  })
+  const walls = ['movies', 'series', 'debrid'], heroes = ['home', ...walls]
+  let origin = 'home', toasting
+  const toast = $('.toast', glass)
+  /** Was es nur in der echten App gibt, sagt das auch. */
+  function say(text) { toast.textContent = spoken.textContent = text; toast.classList.add('on'); clearTimeout(toasting); toasting = setTimeout(() => toast.classList.remove('on'), 2200) }
+
+  // ---- Poster fuer Filme, Serien, Debrid, Favoriten und Suche. Kinder sehen nur Freigegebenes.
+  const safe = $$('.posters [data-key]', screens.home).map(e => e.dataset.key)
+  const allowed = ids => state.kids ? ids.filter(id => safe.includes(id)) : ids
+  function card(id) {
+    const e = document.createElement('div'), pic = document.createElement('div'), img = new Image(240, 360)
+    e.className = 'tile'; e.dataset.key = id; e.dataset.film = id; e.dataset.say = D.films[id].name
+    pic.className = 'pic'; img.alt = ''; img.src = `${up}img/p-${D.covers[id]}.webp`
+    pic.append(img); e.append(pic)
+    return e
+  }
+  const row = (cards, cls) => { const e = document.createElement('div'); e.className = cls; e.dataset.row = ''; e.append(...cards); return e }
+  const rack = (cards, wide) => Array.from({ length: Math.ceil(cards.length / wide) }, (_, i) => row(cards.slice(i * wide, i * wide + wide), 'line-up'))
+  function station(n) {
+    const e = document.createElement('div'), pic = document.createElement('div')
+    e.className = 'tile station'; e.dataset.key = 'c' + n; e.dataset.say = D.channels[n][0]
+    pic.className = 'pic'; pic.textContent = D.channels[n][0]; e.append(pic)
+    return e
+  }
+  const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const render = {
+    favorites() {
+      const ids = allowed([...state.favorites]).reverse().slice(0, 12)
+      $('.cards', screens.favorites).replaceChildren(...rack(ids.map(card), 6)); $('.plot', screens.favorites).hidden = ids.length > 0
+    },
+    search() {
+      const s = screens.search, q = plain(state.typed.trim()), field = $('.field span', s)
+      const films = q ? allowed(Object.keys(D.films)).filter(id => plain(D.films[id].name).split(/[ .-]+/).some((_, i, w) => w.slice(i).join(' ').startsWith(q))) : []
+      const stations = q ? D.channels.map((_, n) => n).filter(n => plain(D.channels[n][0]).split(' ').some(w => w.startsWith(q))) : []
+      field.textContent = state.typed || T.hint; field.classList.toggle('empty', !state.typed)
+      $('.cards', s).replaceChildren(...rack([...films.map(card), ...stations.map(station)].slice(0, 8), 4))
+      $('.plot', s).hidden = !q || films.length + stations.length > 0
+    },
+  }
+  for (const n of walls) render[n] = () => $('.deck', screens[n]).replaceChildren(...T.shelves[n].map(([name, ids]) => [name, allowed(ids)]).filter(x => x[1].length).map(([name, ids]) => {
+    const e = document.createElement('div'), h = document.createElement('h4')
+    e.className = 'shelf posters'; h.textContent = name; e.append(h, row(ids.map(card), 'strip'))
+    return e
+  }))
 
   // ---- Bild und Licht: Beides wechselt zusammen, das alte bleibt, bis das neue geladen ist.
   const pics = $('.pics'), glow = $('.glow'), shades = {}
@@ -45,9 +96,12 @@ const TV = (() => {
     if (!el || !s.contains(el)) return
     const old = at()
     if (old !== el) { old?.classList.remove('at'); el.classList.add('at') }
-    place[state.screen] = el.dataset.key
+    if (!el.closest('.side-bar')) spot[state.screen] = el.dataset.key
     if (!how.still) reveal(el)
-    if (state.screen === 'home' && el.dataset.film) hero(el.dataset.film, how.slow)
+    // Im Menue klappen die Namen aus. Die Maus allein oeffnet es nicht, sonst laeuft ihr der Inhalt davon.
+    glass.classList.toggle('menu', !!el.closest('.side-bar') && (!how.still || glass.classList.contains('menu')))
+    if (state.screen === 'settings' && el.dataset.key !== 'out') leaving(false)
+    if (heroes.includes(state.screen) && el.dataset.film) hero(el.dataset.film, how.slow)
     // Als gewaehlt gilt eine Jahreszeit nur, wenn der Besucher sie angesteuert hat.
     if (state.screen === 'look' && el.dataset.skin) skin(el.dataset.skin, !how.auto)
     if (how.say) spoken.textContent = el.dataset.say || el.textContent.trim()
@@ -60,7 +114,10 @@ const TV = (() => {
       strip.style.transform = `translateX(calc(var(--u) * ${-Math.min(el.offsetLeft / unit, most)}))`
     }
     const deck = el.closest('.deck')
-    if (deck) deck.dataset.second = el.closest('[data-row]') !== $('[data-row]', deck)
+    if (!deck) return
+    const shelves = $$('.shelf', deck), n = shelves.indexOf(el.closest('.shelf'))
+    if (state.screen === 'home') deck.dataset.second = n > 0
+    else { deck.style.setProperty('--row', n); shelves.forEach((e, i) => e.classList.toggle('gone', i < n)) }
   }
   const middle = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }
 
@@ -71,9 +128,10 @@ const TV = (() => {
     if (name === 'ok') return now && press(now)
     if (state.screen === 'guide') return guide.key(name)
     if (state.screen === 'player') wake()
+    if (state.screen === 'search' && !now?.closest('.side-bar')) return roam(now, name, how)
     const side = now?.closest('.side-bar')
     if (step) {
-      if (side) return step > 0 && focus($('[data-key]:not(.side-bar *)', screens[state.screen]), how)
+      if (side) return step > 0 && inside(how)
       if (all[r]?.[c + step]) return focus(all[r][c + step], how)
       const bar = $('.side-bar', screens[state.screen])
       if (step < 0 && bar) focus($('.here', bar) || $('[data-key]', bar), how)
@@ -87,24 +145,61 @@ const TV = (() => {
     focus(next.reduce((a, b) => Math.abs(middle(b)[0] - x) < Math.abs(middle(a)[0] - x) - 1 ? b : a), how)
   }
 
+  /** Aus dem Menue zurueck dorthin, wo man in der Ansicht war. */
+  function inside(how) {
+    const s = screens[state.screen], old = [...$$('[data-key]:not(.side-bar *)', s)].filter(e => e.offsetParent)
+    focus(old.find(e => e.dataset.key === spot[state.screen]) || old[0], how)
+  }
+  /** In der Suche liegen Tastatur und Treffer nebeneinander: Es geht zum Naechsten in dieser Richtung. */
+  function roam(now, name, how) {
+    const a = now.getBoundingClientRect(), cross = name === 'left' || name === 'right'
+    let best, least = Infinity
+    for (const e of $$('[data-key]:not(.side-bar *)', screens.search)) {
+      if (e === now || !e.offsetParent) continue
+      const b = e.getBoundingClientRect(), ahead = { left: a.left - b.right, right: b.left - a.right, up: a.top - b.bottom, down: b.top - a.bottom }[name]
+      if (ahead < -2) continue
+      const off = cross ? Math.max(0, b.top - a.bottom, a.top - b.bottom) * 9 + Math.abs(b.top - a.top) : Math.max(0, b.left - a.right, a.left - b.right) * 9 + Math.abs(b.left - a.left)
+      if (ahead * 3 + off < least) { least = ahead * 3 + off; best = e }
+    }
+    // Hoch und runter bleiben in ihrer Haelfte.
+    if (best && !cross && !best.closest('.cards') !== !now.closest('.cards')) return
+    if (best) focus(best, how); else if (name === 'left') focus($('.side-bar .here', screens.search), how)
+  }
+
+  // ---- Suche und Einstellungen
+  let speaking
+  function type(text) { clearInterval(speaking); state.typed = text.slice(0, 24); render.search() }
+  function dictate(text) { type(''); let n = 0; speaking = setInterval(() => { state.typed = text.slice(0, ++n); render.search(); if (n >= text.length) clearInterval(speaking) }, 70) }
+  const O = T.settings, sheet = screens.settings
+  const label = (k, text) => { $(`[data-key=${k}] span`, sheet).textContent = text }
+  let sure = false, rate = true, loading
+  function leaving(on) { if (sure !== on) { sure = on; label('out', on ? O.sure : O.out); $('.state', sheet).textContent = on ? O.outText : O.counts } }
+
   // ---- Startseite und Detailseite
   let rest
   const fill = (s, film) => { $('.title', s).textContent = film.name; $('.meta', s).textContent = film.meta; $('.plot', s).textContent = film.plot }
   function hero(id, slow) {
     state.film = id
-    fill(screens.home, D.films[id])
+    fill(screens[state.screen], D.films[id])
     clearTimeout(rest)
     if (slow) rest = setTimeout(picture, 120, D.films[id].art); else picture(D.films[id].art)
   }
   function detail(id) {
-    const s = screens.detail, film = D.films[id], show = id === 's1', left = D.left[id]
+    const s = screens.detail, film = D.films[id], show = id[0] === 's', left = D.left[id]
     state.film = id
     fill(s, film)
     s.classList.toggle('film', !show)
+    if (show) {
+      state.show = id
+      $$('.episodes .tile', s).forEach((e, i) => { e.dataset.say = $('p', e).textContent = titled(i + 1) })
+      $('.episodes u', s).hidden = !left
+    }
     $('[data-key=play] span', s).textContent = left ? T.resume + (show ? '  ' + T.mark : '') : T.play
     $('[data-key=again]', s).hidden = !left
     heart(); watched()
   }
+  /** Nur die erste Serie hat eigene Folgennamen. */
+  const titled = n => state.show === 's1' ? `${n}. ${D.episodes[n - 1][0]}` : `${T.episode} ${n}`
   const heart = () => $('[data-key=heart]', screens.detail).classList.toggle('full', state.favorites.has(state.film))
   function watched() {
     const b = $('[data-key=seen]', screens.detail), on = state.seen.has(state.film)
@@ -127,24 +222,23 @@ const TV = (() => {
     $('[data-key=next]', player).hidden = !what.episode
     if (what.episode) state.episode = what.episode
     player.classList.remove('paused')
-    place.player = 'pause'
     show('player', { art: what.art })
     time(); wake()
   }
   // Der Einschlaf-Timer: jedes OK stellt ihn weiter, nach 90 Minuten ist er wieder aus.
   const naps = [15, 30, 45, 60, 90]
   const nap = () => { $('[data-key=sleep] span', player).textContent = state.sleep ? T.sleepLeft.replace('%', Math.ceil(state.sleep / 60)) : T.sleep }
-  const episode = (n, from = 0) => play({ name: D.films.s1.name, sub: `${T.season} 1, ${T.episode} ${n}  ·  ${D.episodes[n - 1][0]}`, art: D.episodes[n - 1][1], from, episode: n })
+  const episode = (n, from = 0, show = 's1') => { state.show = show; play({ name: D.films[show].name, sub: `${T.season} 1, ${T.episode} ${n}` + (show === 's1' ? `  ·  ${D.episodes[n - 1][0]}` : ''), art: show === 's1' ? D.episodes[n - 1][1] : D.films[show].art, from, episode: n }) }
   function resume(again) {
     const id = state.film, film = D.films[id], left = D.left[id]
-    if (id === 's1') return episode(3, again ? 0 : left[0])
+    if (id[0] === 's') return left ? episode(3, again ? 0 : left[0], id) : episode(1, 0, id)
     play({ name: film.name, sub: film.meta, art: film.art, from: again || !left ? 0 : left[0], long: left?.[1] || film.long })
   }
   setInterval(() => {
     if (state.screen !== 'player' || !playing || document.hidden || !visible) return
     clock++
     if (state.sleep) { nap(); if (!--state.sleep) { playing = false; player.classList.add('paused'); nap() } }
-    if (!live && clock >= long && state.episode < 6) return episode(state.episode + 1)
+    if (!live && clock >= long && state.episode < 6 && home === 'detail' && state.film[0] === 's') return episode(state.episode + 1, 0, state.show)
     time()
   }, 1000)
 
@@ -202,6 +296,7 @@ const TV = (() => {
         if (name === 'left' && before) when = when > minutes ? running(p) || running(before) ? minutes : before.from : keeps(row) ? before.from : minutes
         draw(true)
       },
+      channel(n) { row = n; when = minutes; draw(); this.open() },
       point(channel, from) {
         row = channel
         const p = from === undefined ? chosen() : plan[row].find(q => q.from === from)
@@ -253,53 +348,72 @@ const TV = (() => {
   }
 
   // ---- Ansichten wechseln
-  const first = { home: 'm1', detail: 'play', player: 'pause', look: 'Winter', profiles: 'anna', vpn: 'connect' }
+  const first = { home: 'm1', detail: 'play', player: 'pause', look: 'Winter', profiles: 'anna', vpn: 'connect', settings: 'refresh', search: 'k-a', hello: 'start' }, spot = {}
   function show(name, how = {}) {
     if (name === 'home') $('.deck', screens.home).classList.toggle('kids', state.kids)
+    if (name === 'detail' && state.screen !== 'player' && state.screen !== 'detail') origin = [...heroes, 'favorites', 'search'].includes(state.screen) ? state.screen : 'home'
+    glass.classList.remove('menu'); glass.classList.toggle('young', state.kids)
     if (name !== state.screen) {
-      state.from = state.screen
       screens[state.screen].classList.remove('on'); screens[name].classList.add('on')
       state.screen = name
     }
     glass.dataset.screen = name
+    render[name]?.()
     if (name === 'home') {
-      const el = $(`[data-key="${how.key || place.home || 'm1'}"]`, screens.home)
+      const el = $(`[data-key="${how.key || spot.home || 'm1'}"]`, screens.home)
       focus(el?.offsetParent ? el : $('.posters [data-key]', screens.home))
     }
+    else if (walls.includes(name)) inside({ slow: false })
     else if (name === 'detail') { detail(how.film || state.film); picture(D.films[state.film].art); const el = $(`[data-key="${how.key || 'play'}"]`, screens.detail); focus(el); focus($('[data-key=e3]', screens.detail)); focus(el) }
     else if (name === 'player') { picture(how.art || wanted); focus($('[data-key=pause]', player)) }
     else {
       picture(null)
-      if (name === 'guide') guide.draw(); else focus($(`[data-key="${how.key || place[name] || first[name]}"]`, screens[name]) || $('[data-key]', screens[name]), { auto: true })
+      if (name === 'guide') guide.draw(); else { const s = screens[name], el = $(`[data-key="${how.key || spot[name] || first[name]}"]`, s); focus(el || $('[data-key]:not(.side-bar *)', s) || $('.side-bar .here', s), { auto: true }) }
       if (name === 'vpn') vpn()
     }
     run(); tell()
   }
   function back() {
-    const to = { player: home, detail: 'home', home: 'profiles' }[state.screen] || 'home'
+    const to = { player: home, detail: origin, look: 'settings', home: 'profiles' }[state.screen] || 'home'
     if (to === 'home' && state.screen === 'home') return
-    show(to, to === 'home' ? { key: state.film } : {})
+    show(to, to === 'home' && state.screen === 'detail' ? { key: state.film } : {})
   }
 
   function press(el) {
     const k = el.dataset.key
     el.classList.add('down'); setTimeout(() => el.classList.remove('down'), 110)
-    if (el.dataset.go) { if (el.dataset.go !== state.screen) show(el.dataset.go); return }
+    if (el.dataset.go) return el.dataset.go !== state.screen ? show(el.dataset.go) : inside({ say: true })
     if (state.screen === 'guide') return guide.open()
-    if (state.screen === 'home') return show('detail', { film: el.dataset.film })
+    if (el.dataset.film) return show('detail', { film: el.dataset.film })
+    if (state.screen === 'search') {
+      if (k[0] === 'c' && k !== 'clear') return guide.channel(+k.slice(1))
+      if (k === 'speak' || k === 'phone') return dictate(T.said[k === 'phone' ? 1 : 0])
+      return type(k === 'clear' ? '' : k === 'erase' ? state.typed.slice(0, -1) : state.typed + (k === 'space' ? ' ' : k.slice(2)))
+    }
+    if (state.screen === 'settings') {
+      if (k === 'people') return show('profiles')
+      if (k === 'skins') return show('look', { key: state.picked ? root.dataset.skin : 'Standard' })
+      if (k === 'language') return location.assign(D.other)
+      if (k === 'rate') return label('rate', O.rate[+(rate = !rate)])
+      if (k === 'update') return say(O.current)
+      if (k === 'refresh') { clearTimeout(loading); $('.state', sheet).textContent = O.loading; loading = setTimeout(() => { if (!sure) $('.state', sheet).textContent = O.counts }, 1200); return }
+      if (k === 'out') return sure ? show('hello') : leaving(true)
+      return say(T.only)
+    }
+    if (state.screen === 'hello') return k === 'language' ? location.assign(D.other) : (state.kids = false, show('home', { key: 'm1' }))
     if (state.screen === 'look') return k === 'motion' ? (motion = !motion, el.textContent = motion ? T.motionOn : T.motionOff, run()) : focus(el)
-    if (state.screen === 'profiles') { state.kids = k === 'mia'; place.home = undefined; return show('home') }
+    if (state.screen === 'profiles') { state.kids = k === 'mia'; spot.home = undefined; return show('home') }
     if (state.screen === 'vpn') { if (k === 'connect') state.vpn = !state.vpn; if (k === 'kill') state.kill = !state.kill; return vpn() }
     if (state.screen === 'detail') {
       if (k === 'play' || k === 'again') return resume(k === 'again')
       if (k === 'heart') { state.favorites.has(state.film) ? state.favorites.delete(state.film) : state.favorites.add(state.film); return heart() }
       if (k === 'seen') { state.seen.has(state.film) ? state.seen.delete(state.film) : state.seen.add(state.film); return watched() }
-      if (k[0] === 'e') return episode(+k.slice(1), k === 'e3' ? D.left.s1[0] : 0)
+      if (k[0] === 'e') return episode(+k.slice(1), k === 'e3' ? D.left[state.film]?.[0] : 0, state.film)
       return
     }
     wake()
     if (k === 'pause') { playing = !playing; player.classList.toggle('paused', !playing) }
-    if (k === 'next') episode(state.episode % 6 + 1)
+    if (k === 'next') episode(state.episode % 6 + 1, 0, state.show)
     if (k === 'subs') player.classList.toggle('subs')
     if (k === 'sleep') { state.sleep = (naps.find(n => n * 60 > state.sleep) || 0) * 60; nap() }
   }
@@ -326,12 +440,15 @@ const TV = (() => {
     const ready = el.classList.contains('at')
     focus(el, { still: ready })
     // Auf der Startseite waehlt der erste Fingertipp nur aus, sonst saehe man das Bild nie.
-    if (ready || state.screen !== 'home' || el.dataset.go) press(el)
+    if (ready || !heroes.includes(state.screen) || el.dataset.go) press(el)
   })
   const names = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'ok', Escape: 'back', Backspace: 'back' }
   const lamps = Object.fromEntries($$('.remote [data-press]').map(b => [b.dataset.press, b]))
   document.addEventListener('keydown', e => {
-    const name = names[e.key], mine = document.activeElement === box, free = document.activeElement === document.body
+    const mine = document.activeElement === box, free = document.activeElement === document.body, typing = mine && state.screen === 'search' && !e.altKey && !e.ctrlKey && !e.metaKey
+    // In der Suche schreibt auch die echte Tastatur.
+    if (typing && (/^[a-z0-9äöüß]$/i.test(e.key) || e.key === ' ' || e.key === 'Backspace' && state.typed)) { e.preventDefault(); return type(e.key === 'Backspace' ? state.typed.slice(0, -1) : state.typed + e.key.toLowerCase()) }
+    const name = names[e.key]
     if (!name || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
     // Hoch und runter scrollen die Seite, solange der Fernseher nicht angewaehlt ist.
     if (!mine && !(free && visible && (name === 'left' || name === 'right'))) return
