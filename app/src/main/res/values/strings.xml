@@ -175,7 +175,6 @@
     <string name="own_series">My series</string>
     <string name="own_text">A separate menu section for videos from your own storage, such as TorBox, a NAS or a cloud with WebDAV.</string>
     <string name="own_names">Scart recognizes movies and series by file name, like \"Dune (2021)\" or \"Dark S01E03\". Artwork comes from TMDB.</string>
-    <string name="own_switch">My media, %1$s</string>
     <string name="own_show">Show in menu</string>
     <string name="own_other">Other storage (WebDAV)</string>
     <string name="own_mail">TorBox email</string>
@@ -194,6 +193,30 @@
     <string name="premiumize_pin">PIN (API key)</string>
     <string name="premiumize_missing">Please enter your customer number and PIN.</string>
     <string name="premiumize_help">Your customer number and PIN, also called API key, are on premiumize.me in your account.</string>
+    <string name="server">Media server</string>
+    <string name="server_text">The movies and series from your own Jellyfin, Emby or Plex server, in their own menu section.</string>
+    <string name="server_help">Use the same address and login as in the browser. At home, something like 192.168.0.10 is enough. Scart keeps your place in sync with the server, so you can continue on your phone.</string>
+    <string name="server_missing">Please enter the address of your server and your username.</string>
+    <string name="example_server">192.168.0.10</string>
+    <string name="server_empty">There are no movies or series on your server yet.</string>
+    <string name="server_expired">%1$s no longer accepts this login. Please remove access and connect again.</string>
+    <string name="server_none">There is no %1$s server at this address.</string>
+    <string name="server_error">%1$s reports an error (%2$d).</string>
+    <string name="server_down">%1$s cannot be reached. Is the server running and on the same network?</string>
+    <string name="server_no_https">No secure connection (HTTPS) to %1$s is possible. At home, try the address with http:// in front.</string>
+    <string name="plex_start">Connect Plex</string>
+    <string name="plex_start_text">You sign in on your phone, Scart finds your server</string>
+    <string name="plex_help">You sign in at plex.tv. Scart never sees your password and finds your server by itself. Your place stays in sync with Plex.</string>
+    <string name="plex_open">Open plex.tv/link</string>
+    <string name="plex_open_text">Scan the QR code or type the address on your phone.</string>
+    <string name="plex_sign_in">Sign in and enter the code</string>
+    <string name="plex_sign_in_text">With your Plex account, on the Plex website.</string>
+    <string name="plex_wait">Done</string>
+    <string name="plex_wait_text">Scart notices and continues by itself.</string>
+    <string name="plex_choose">Which server do you want to use?</string>
+    <string name="plex_connecting">Connecting to %1$s</string>
+    <string name="plex_late">The code has expired. Please try again.</string>
+    <string name="plex_no_server">There is no Plex server in this account.</string>
     <string name="debrid_open">Open your account at %1$s</string>
     <string name="debrid_empty">There are no videos in your account at %1$s.</string>
 
@@ -505,7 +528,7 @@
     <string name="welcome_m3u">M3U link</string>
     <string name="welcome_m3u_text">A list as a web address, with TV guide if you like</string>
     <string name="welcome_only_own">Only my own files</string>
-    <string name="welcome_only_own_text">From TorBox, a debrid service or WebDAV storage</string>
+    <string name="welcome_only_own_text">From a media server, debrid service, TorBox or WebDAV</string>
     <string name="welcome_phone">Type on your phone</string>
     <string name="welcome_phone_text">The easiest way: scan the QR code, fill in, send</string>
     <string name="welcome_phone_intro">Your details go straight to your TV, encrypted, and nowhere else.</string>

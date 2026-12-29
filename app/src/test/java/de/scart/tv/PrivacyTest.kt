@@ -28,7 +28,7 @@ class PrivacyTest {
     @Test fun nurBekannteAdressen() {
         val known = setOf(
             // Fragt die App selbst, jede davon nur, wenn der Nutzer sie einrichtet oder drueckt.
-            "api.themoviedb.org", "image.tmdb.org", "api.protonvpn.ch", "webdav.torbox.app", "dav.real-debrid.com", "webdav.debrid.it", "webdav.premiumize.me",
+            "api.themoviedb.org", "image.tmdb.org", "api.protonvpn.ch", "webdav.torbox.app", "dav.real-debrid.com", "webdav.debrid.it", "webdav.premiumize.me", "plex.tv",
             // Updates. Das einzige, was von selbst fragt, und es laesst sich abschalten (ReleasesTest).
             "raw.githubusercontent.com",
             // Links auf den Seiten fuers Handy.

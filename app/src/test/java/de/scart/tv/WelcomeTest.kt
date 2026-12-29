@@ -173,7 +173,7 @@ class WelcomeTest : UiBase() {
             press(RIGHT, OK)
             until("Premiumize") { shown("Kundennummer") }
             press(DOWN)
-            if (focused != "WebDAV") press(LEFT)
+            repeat(3) { if (focused != "WebDAV") press(LEFT) }
             assertEquals("zweite Zeile", "WebDAV", focused)
             press(OK)
             until("WebDAV") { shown("Adresse") }

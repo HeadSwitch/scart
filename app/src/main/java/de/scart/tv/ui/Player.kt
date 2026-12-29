@@ -72,6 +72,7 @@ import de.scart.tv.data.Playable
 import de.scart.tv.data.SourceException
 import de.scart.tv.data.Title
 import de.scart.tv.data.Voice
+import de.scart.tv.data.Watching
 import de.scart.tv.net.NoVpnException
 import de.scart.tv.net.isNoVpn
 import de.scart.tv.tr
@@ -137,6 +138,9 @@ class Playback(val player: Player, private val library: Library, private val sco
     private var zapping: Job? = null
     /** Wo in einer vergangenen Sendung der laufende Stream beginnt. */
     private var skipped = 0L
+    /** Haelt fuer den Medienserver eine Wiedergabe zusammen. */
+    private var run = ""
+    private var told = 0L
 
     private val listener = object : Player.Listener {
         override fun onEvents(p: Player, events: Player.Events) = read()
@@ -203,6 +207,9 @@ class Playback(val player: Player, private val library: Library, private val sco
         error = null
         ended = false
         target = null
+        run = "${what.key}-${System.nanoTime()}"
+        told = 0
+        tell(what, at, Watching.Start)
         player.prepare()
         if (foreground) player.play() else player.pause()
     }
@@ -274,7 +281,7 @@ class Playback(val player: Player, private val library: Library, private val sco
 
     fun playNext() {
         val n = next ?: return
-        save()
+        save(Watching.Stop)
         transition?.cancel()
         transition = session.launch { start(n, restart = false) }
     }
@@ -342,17 +349,26 @@ class Playback(val player: Player, private val library: Library, private val sco
     fun stopped() {
         foreground = false
         player.pause()
-        save()
+        save(Watching.Stop)
     }
 
     fun visible() { foreground = true }
 
-    fun save() {
+    fun save(state: Watching = Watching.Playing) {
         if (unavailable) return
         val c = current ?: return
         val p = player.currentPosition
         val d = player.duration.takeIf { it != C.TIME_UNSET } ?: return
         scope.launch { library.saveProgress(c, p, d) }
+        // Dem Server reicht es alle paar Sekunden.
+        if (state != Watching.Playing || kotlin.math.abs(p - told) >= 10_000) tell(c, p, state, d)
+    }
+
+    private fun tell(what: Playable, position: Long, state: Watching, duration: Long = 0) {
+        if (!what.title.served) return
+        told = position
+        val id = run
+        scope.launch { library.report(what, position, duration, state, id) }
     }
 
     private fun finish() {
@@ -373,6 +389,7 @@ class Playback(val player: Player, private val library: Library, private val sco
         transition?.cancel()
         transition = session.launch {
             library.saveProgress(c, d, d)
+            tell(c, d, Watching.Stop, d)
             val n = if (sleepAfter) null else library.next(c)
             if (n != null) start(n, restart = false) else ended = true
         }
@@ -405,7 +422,7 @@ class Playback(val player: Player, private val library: Library, private val sco
 
     fun release() {
         lifetime.cancel()
-        save()
+        save(Watching.Stop)
         player.removeListener(listener)
         player.release()
     }

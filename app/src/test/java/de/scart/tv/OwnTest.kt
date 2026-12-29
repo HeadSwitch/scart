@@ -491,6 +491,7 @@ class DebridScreenTest : UiBase() {
         }
         connect(fake.library.own)
         connect(fake.library.debrid)
+        connect(fake.library.server)
         app.chosen = true
         app.switch(Screen.Debrid)
         show()
@@ -500,7 +501,7 @@ class DebridScreenTest : UiBase() {
         settle()
         shot("58-volles-menue")
         val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
-        for (name in listOf("Start", "Eigene Medien", "Debrid", "Einstellungen")) {
+        for (name in listOf("Start", "Eigene Medien", "Debrid", "Medienserver", "Einstellungen")) {
             val b = rule.onNodeWithContentDescription(name).fetchSemanticsNode().let { it.positionInRoot.y to it.size.height }
             assertTrue("$name bei ${b.first}", b.first >= 0 && b.first + b.second <= screen.height)
         }

@@ -71,7 +71,9 @@ class Library(
     /** TorBox oder ein anderer Speicher mit WebDAV. */
     val own = OwnMedia(Storage.Own, this, db, http, davAuth, prefs, scope, now)
     val debrid = OwnMedia(Storage.Debrid, this, db, http, davAuth, prefs, scope, now)
-    val storages = listOf(own, debrid)
+    /** Jellyfin, Emby oder Plex. */
+    val server = OwnMedia(Storage.Server, this, db, http, davAuth, prefs, scope, now)
+    val storages = listOf(own, debrid, server)
 
     /** Eigene M3U-Liste und eigene Programmdaten. */
     val lists = Lists(this, db, http, prefs, scope, now, app.cacheDir.resolve("listen"), home)
@@ -439,6 +441,13 @@ class Library(
 
     /** Laedt die Folgen neu. Schlaegt das fehl und es sind keine gespeichert, wird der Fehler gemeldet. */
     suspend fun loadEpisodes(title: Title): List<Episode> {
+        if (title.served) try {
+            val (list, seen) = server.server?.episodes(title.key) ?: throw SourceException(msg(R.string.source_missing))
+            if (list.isNotEmpty()) withContext(Dispatchers.IO) { dao.replaceEpisodes(title.key, list) }
+            learn(seen)
+        } catch (e: SourceException) {
+            if (dao.episodes(title.key).isEmpty()) throw e
+        }
         if (!title.own && !title.listed) try {
             val j = source().details("get_series_info", "series_id", title.sourceId)
             val list = toEpisodes(title.key, j.opt("episodes"))
@@ -468,6 +477,7 @@ class Library(
         if (p.program?.archive != null) source().archiveUrl(
             p.title.sourceId, p.program.archive.plusMinutes(skip / 60_000), ((p.program.stop - p.program.start - skip + 59_999) / 60_000).coerceAtLeast(1),
         )
+        else if (p.title.served) server.server?.url(p.episode?.path ?: p.title.path) ?: throw SourceException(msg(R.string.source_missing))
         else if (p.title.own) p.episode?.path ?: p.title.path
         else if (p.title.listed) lists.url(p.episode?.path ?: p.title.path)
         else if (p.episode != null) source().streamUrl(SERIES, p.episode.sourceId, p.episode.ext)
@@ -534,10 +544,69 @@ class Library(
             val at = if (on) t + parts.size else real.first().updated + 1
             dao.putProgress(Progress(next.key, title.key, known?.position ?: 0, known?.duration ?: 0, at, false, next.season, next.number, me))
         }
+        if (title.served) (if (title.series) episodes.map { it.key } else listOf(title.key)).forEach { tellSeen(it, on) }
     }
 
     /** Nimmt einen Titel aus "Weiterschauen". Gesehene Folgen bleiben gesehen. */
-    suspend fun leave(title: Title) = dao.forgetOpen(family(title.key), dao.me())
+    suspend fun leave(title: Title) {
+        val family = family(title.key)
+        // Sonst stuende er nach dem naechsten Abgleich wieder da.
+        if (title.served) dao.progressNow(family).filter { !it.finished && it.position > 0 }.forEach { tellSeen(it.key, false) }
+        dao.forgetOpen(family, dao.me())
+    }
+
+    /** Nur das Profil, mit dem der Medienserver verbunden wurde, gleicht sich mit ihm ab. Sonst mischten sich die Staende. */
+    private suspend fun synced() = server.server?.takeIf { dao.me() == prefs.serverProfile }
+
+    private suspend fun tellSeen(key: String, on: Boolean) {
+        try {
+            synced()?.mark(key, on)
+        } catch (e: SourceException) {
+            // Der Server ist gerade nicht da. Hier gilt es trotzdem.
+        }
+    }
+
+    /** Sagt dem Medienserver, was laeuft. Dann geht es dort und auf anderen Geraeten an derselben Stelle weiter. */
+    suspend fun report(p: Playable, position: Long, duration: Long, state: Watching, session: String) {
+        if (!p.title.served || duration <= 0 && state != Watching.Start) return
+        try {
+            synced()?.report(p.key, position, duration, state, session)
+        } catch (e: SourceException) {
+            // Beim naechsten Mal wieder.
+        }
+    }
+
+    /** Uebernimmt, was auf anderen Geraeten geschaut wurde. Was hier spaeter lief, bleibt. */
+    internal suspend fun learn(all: List<Seen>) {
+        if (all.isEmpty() || synced() == null) return
+        val me = dao.me()
+        val shows = LinkedHashSet<String>()
+        db.withTransaction {
+            all.sortedBy { it.at ?: 0 }.forEachIndexed { i, s ->
+                val known = dao.progress(s.key)
+                if (known != null && (s.at == null || s.at <= known.updated + SLACK)) return@forEachIndexed
+                // Ohne Zeitangabe hinter alles, was hier schon lief.
+                dao.putProgress(Progress(s.key, s.titleKey, s.position, s.duration, s.at ?: (i + 1L), s.finished, s.season, s.number, me))
+                if (s.season != null) shows += s.titleKey
+            }
+        }
+        // Ist zuletzt eine Folge zu Ende gegangen, rueckt die naechste nach.
+        for (key in shows.toList().takeLast(NEXT_SHOWS)) {
+            val last = dao.progressNow(listOf(key)).firstOrNull()?.takeIf { it.finished } ?: continue
+            val title = dao.title(key) ?: continue
+            val list = dao.episodes(key).ifEmpty {
+                try {
+                    server.server?.episodes(key)?.first.orEmpty().also { l -> withContext(Dispatchers.IO) { dao.replaceEpisodes(key, l) } }
+                } catch (e: SourceException) {
+                    emptyList()
+                }
+            }
+            val done = dao.progressNow(listOf(key)).filter { it.finished }.mapTo(HashSet()) { it.key }
+            val next = list.drop(list.indexOfFirst { it.key == last.key } + 1).firstOrNull { it.key !in done } ?: continue
+            if (list.none { it.key == last.key } || dao.progress(next.key).let { it != null && it.position > 0 }) continue
+            dao.putProgress(Progress(next.key, title.key, 0, 0, last.updated + 1, false, next.season, next.number, me))
+        }
+    }
 
     suspend fun toggleFavorite(key: String) {
         if (dao.removeFavorite(family(key)) == 0) dao.addFavorite(Favorite(key, now(), dao.me()))
@@ -596,6 +665,10 @@ class Library(
         private const val CHART_AGE = 2 * 60 * 60 * 1000L
         private const val CHART_PAGES = 10
         private const val MIN_WATCHED = 30_000L
+        /** So weit duerfen die Uhren von Server und Fernseher auseinanderliegen. */
+        private const val SLACK = 10_000L
+        /** Fuer so viele Serien fragt ein Abgleich hoechstens nach der naechsten Folge. */
+        private const val NEXT_SHOWS = 12
         private val CATEGORY_KEYS = setOf("category_id", "category_name")
         private val TITLE_KEYS = setOf(
             "stream_id", "series_id", "name", "stream_icon", "cover", "plot", "genre", "rating", "added", "last_modified",

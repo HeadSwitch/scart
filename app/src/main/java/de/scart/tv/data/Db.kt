@@ -26,10 +26,14 @@ const val OWN_SERIES = 4
 /** Aus dem Konto bei einem Debrid-Dienst, mit eigenem Bereich neben den eigenen Medien. */
 const val DEBRID_MOVIE = 5
 const val DEBRID_SERIES = 6
+/** Von einem Medienserver: Jellyfin, Emby oder Plex. */
+const val SERVER_MOVIE = 7
+const val SERVER_SERIES = 8
 
 /**
  * Film, Serie oder Sender. [key] ist bei der Quelle "m", "s" oder "l" plus deren Nummer, bei eigenen Medien
- * "w" oder "v" plus Pruefsumme, bei Debrid-Diensten mit einem "r" davor, bei der eigenen M3U-Liste "p" plus Art und Pruefsumme.
+ * "w" oder "v" plus Pruefsumme, bei Debrid-Diensten mit einem "r" davor, bei
+ * Medienservern "j" plus Pruefsumme des Servers, Art und dessen Nummer, bei der eigenen M3U-Liste "p" plus Art und Pruefsumme.
  */
 @Entity(indices = [Index("kind", "categoryId", "added"), Index("kind", "added"), Index("fold"), Index("tmdbId")])
 data class Title(
@@ -59,9 +63,11 @@ data class Title(
     /** Wie viele Tage lang der Anbieter Sendungen aufhebt, nur bei Sendern. */
     val archive: Int = 0,
 ) {
-    val series get() = kind == SERIES || kind == OWN_SERIES || kind == DEBRID_SERIES
+    val series get() = kind == SERIES || Storage.entries.any { kind == it.series }
     /** Aus einem eigenen Speicher, siehe [Storage]. */
     val own get() = Storage.entries.any { kind == it.movie || kind == it.series }
+    /** Von einem Medienserver. */
+    val served get() = kind == SERVER_MOVIE || kind == SERVER_SERIES
     /** Aus einer eigenen M3U-Liste. */
     val listed get() = key.startsWith("p")
 }
