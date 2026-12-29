@@ -12,7 +12,7 @@ Scart asks a few short questions, one at a time:
 1. **VPN:** set one up right away or continue without.
 2. **Source:** the login from your provider (Xtream), an M3U link, or only your own files.
 3. **Pictures:** a free key from [themoviedb.org](https://www.themoviedb.org) adds title logos, backdrops, cast and the top 10. You can skip it.
-4. **Your own files:** TorBox, Real-Debrid or any storage with WebDAV, if you like.
+4. **Your own files:** TorBox, a debrid service or any storage with WebDAV, if you like.
 
 The easiest way to enter things is **Type on your phone**: scan the QR code, fill in the fields and send. On the TV, choose a line and
 press OK to type. Everything can be changed later in the settings.
@@ -31,7 +31,10 @@ Both refresh every twelve hours, or when you choose **Refresh now** in the setti
 
 In **Live TV**, press Up from the first row and choose **TV guide**. Use Up and Down to browse channels and Left and Right to move through the schedule. Press OK to watch the selected channel live, even when looking at a later show.
 
-Move above the first channel or press Left at the current time to select the category. Use Left and Right to switch categories. Press OK there to return to the current time. Rewind also takes you back to now. Back returns to the previous screen.
+**Watch again:** channels with a small arrow next to their name can play past programs, if your source keeps them. Press Left to go back in
+time, choose a program and press OK. How far back you can go depends on your source. This needs an Xtream login.
+
+Move above the first channel to select the category. On channels without past programs, Left at the current time works too. Use Left and Right to switch categories. Press OK there to return to the current time. Rewind also takes you back to now. Back returns to the previous screen.
 
 The guide shows up to 36 hours, depending on your source. An XMLTV guide can fill gaps. Channels without listings still play.
 
@@ -101,12 +104,16 @@ press the button.
 Turn it on under **Settings > My media** and connect WebDAV or TorBox. Scart recognizes files by name, for example
 `Dune (2021).mkv` or `Dark S01E03.mkv`.
 
-### Real-Debrid
+### Real-Debrid, AllDebrid and Premiumize
 
-Real-Debrid has its own menu section, so it works next to TorBox or WebDAV. Choose **Settings > My media > Real-Debrid**, turn it on and
-enter your username and your **WebDAV password**. Both are on [real-debrid.com](https://real-debrid.com/account) in your account. The WebDAV
-password is not the one you sign in with there.
+Your debrid service has its own menu section, so it works next to TorBox or WebDAV. Choose **Settings > My media > Debrid**, turn it on,
+pick your service and enter:
 
-Scart shows the videos that are already in your account. It does not search for or add anything there.
+| Service | What you need | Where to find it |
+|---|---|---|
+| Real-Debrid | Username and WebDAV password, not the one you sign in with | [real-debrid.com](https://real-debrid.com/account) |
+| AllDebrid | An API key | [alldebrid.com](https://alldebrid.com/apikeys) |
+| Premiumize | Customer number and PIN, also called API key | [premiumize.me](https://www.premiumize.me/account) |
 
-If Real-Debrid denies access while a VPN is on, its server may be blocked there. Try another one.
+You can connect one of them at a time. Scart shows the videos that are already in your account. It does not search for or add anything
+there. If the service denies access while a VPN is on, its server may be blocked there. Try another one.

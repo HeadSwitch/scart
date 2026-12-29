@@ -66,6 +66,7 @@ import androidx.media3.ui.PlayerView
 import de.scart.tv.Language
 import de.scart.tv.R
 import de.scart.tv.data.Copy
+import de.scart.tv.data.LIVE
 import de.scart.tv.data.Library
 import de.scart.tv.data.Playable
 import de.scart.tv.data.SourceException
@@ -134,6 +135,8 @@ class Playback(val player: Player, private val library: Library, private val sco
     private var foreground = true
     private var unavailable = false
     private var zapping: Job? = null
+    /** Wo in einer vergangenen Sendung der laufende Stream beginnt. */
+    private var skipped = 0L
 
     private val listener = object : Player.Listener {
         override fun onEvents(p: Player, events: Player.Events) = read()
@@ -169,11 +172,11 @@ class Playback(val player: Player, private val library: Library, private val sco
     suspend fun start(what: Playable, restart: Boolean, from: Long? = null) {
         val known = library.progress(what)
         val at = from ?: if (restart || known == null || known.finished) 0 else (known.position - 3000).coerceAtLeast(0)
-        if (!what.live && copies.none { it.title.key == what.title.key }) copies = library.copies(what.title.key)
+        if (what.title.kind != LIVE && copies.none { it.title.key == what.title.key }) copies = library.copies(what.title.key)
         next = library.next(what)
 
         // Die Auswahl der letzten Folge gilt nur fuer deren Spuren. Welche hier passt, zeigt sich erst nach dem Laden.
-        voice = if (what.live) null else library.voice(what.title)
+        voice = if (what.title.kind == LIVE) null else library.voice(what.title)
         val url = try {
             library.url(what)
         } catch (e: SourceException) {
@@ -186,6 +189,7 @@ class Playback(val player: Player, private val library: Library, private val sco
         currentCoroutineContext().ensureActive()
         unavailable = false
         retries = 0
+        skipped = 0
         player.setMediaItem(MediaItem.fromUri(url), at)
         val wish = player.trackSelectionParameters.buildUpon().clearOverrides()
         voice?.let { v ->
@@ -292,16 +296,29 @@ class Playback(val player: Player, private val library: Library, private val sco
 
     fun commitSeek() {
         target?.let {
-            player.seekTo(it)
-            position = it
+            val program = current?.takeIf { c -> c.program != null }
+            if (program == null || it >= skipped && player.duration != C.TIME_UNSET && player.isCurrentMediaItemSeekable) player.seekTo(it - skipped) else {
+                // Im Archiv laesst sich oft nicht spulen. Dann beginnt der Stream an der neuen Stelle neu.
+                // Nur auf ganze Minuten, deshalb in Richtung des Spulens gerundet: Vorwaerts darf nie zurueckfuehren.
+                val minute = if (it > position) (it + MINUTE - 1) / MINUTE else it / MINUTE
+                skipped = (minute * MINUTE).coerceAtMost((duration - MINUTE).coerceAtLeast(0))
+                try {
+                    player.setMediaItem(MediaItem.fromUri(library.url(program, skipped)))
+                    player.prepare()
+                } catch (e: SourceException) {
+                    error = e.message
+                }
+            }
+            position = if (program == null) it else maxOf(skipped, it)
         }
         target = null
         steps = 0
     }
 
     fun read() {
-        position = player.currentPosition
-        duration = player.duration.takeIf { it != C.TIME_UNSET } ?: 0
+        position = skipped + player.currentPosition
+        // Nur beim Archiv ist die Laenge auch ohne den Stream bekannt.
+        duration = current?.program?.let { it.stop - it.start } ?: player.duration.takeIf { it != C.TIME_UNSET } ?: 0
         playing = player.isPlaying
         loading = player.playbackState == Player.STATE_BUFFERING
         tracks = player.currentTracks
@@ -425,7 +442,7 @@ fun PlayerScreen(app: Ui, screen: Screen.Play) {
     LaunchedEffect(Unit) {
         val title = app.library.dao.title(screen.title)
         val episode = screen.episode?.let { k -> app.library.dao.episodes(screen.title).find { it.key == k } }
-        if (title == null || (screen.episode != null && episode == null)) app.back() else pb.start(Playable(title, episode), screen.restart)
+        if (title == null || (screen.episode != null && episode == null)) app.back() else pb.start(Playable(title, episode, screen.program), screen.restart)
     }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
@@ -585,10 +602,11 @@ private fun Controls(library: Library, pb: Playback, bar: FocusRequester, onButt
     val c = pb.current ?: return@Box
     Column(Modifier.padding(48.dp, 32.dp), Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Txt(c.title.name, size = 24.sp, weight = FontWeight.Bold)
+            Txt(c.program?.title ?: c.title.name, size = 24.sp, weight = FontWeight.Bold)
             if (c.live) LiveBadge()
         }
         c.episode?.let { Txt(tr(R.string.season_episode, it.season, it.number) + "  ·  " + it.label, color = Soft) }
+        c.program?.let { Txt(c.title.name + "  ·  " + Language.date(it.start) + "  ·  " + Language.time(it.start), color = Soft) }
     }
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(48.dp, 30.dp), Arrangement.spacedBy(16.dp)) {
         var focused by remember { mutableStateOf(false) }

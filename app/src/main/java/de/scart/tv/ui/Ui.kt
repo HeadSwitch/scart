@@ -73,6 +73,7 @@ import de.scart.tv.data.Library
 import de.scart.tv.data.MOVIE
 import de.scart.tv.data.OwnMedia
 import de.scart.tv.data.Profile
+import de.scart.tv.data.Program
 import de.scart.tv.data.SERIES
 import de.scart.tv.data.SyncState
 import de.scart.tv.data.Title
@@ -113,7 +114,8 @@ sealed interface Screen {
     data class Allowed(val id: Int) : Screen
     data class Grid(val kind: Int, val category: String?, val name: String) : Screen
     data class Detail(val key: String) : Screen
-    data class Play(val title: String, val episode: String?, val restart: Boolean) : Screen
+    /** [program] ist eine vergangene Sendung des Senders [title]. */
+    data class Play(val title: String, val episode: String?, val restart: Boolean, val program: Program? = null) : Screen
 }
 
 /**
@@ -230,8 +232,8 @@ class Ui(
 }
 
 private class MenuItem(val screen: Screen, private val nameId: Int?, val icon: ImageVector) {
-    /** Ohne eigenen Text ist es der Name eines Dienstes, der in jeder Sprache gleich heisst. */
-    val name get() = nameId?.let { tr(it) } ?: Service.Debrid.label
+    /** Ohne eigenen Text ist es der Name des verbundenen Debrid-Dienstes. */
+    fun name(debrid: OwnMedia.State) = nameId?.let { tr(it) } ?: debrid.debridName
 }
 
 /** Der Speicher hinter einem Bereich, null bei allen anderen Ansichten. */
@@ -407,7 +409,7 @@ private fun SideMenu(app: Ui, progress: State<Float>, several: Boolean, open: (S
                     { app.switch(item.screen) },
                     (if (selected) Modifier.focusRequester(app.menu) else Modifier)
                         // Nur so breit wie sichtbar: Reicht die Flaeche unter die Poster, fuehrt "Links" nicht mehr hierher.
-                        .width(lerp(40.dp, MenuWide, p)).height(40.dp).semantics { contentDescription = item.name },
+                        .width(lerp(40.dp, MenuWide, p)).height(40.dp).semantics { contentDescription = item.name(debrid) },
                 ) { focused ->
                     val fg = if (focused || selected) Paper else Color(0xFFB4B4BB)
                     Row(
@@ -430,7 +432,7 @@ private fun SideMenu(app: Ui, progress: State<Float>, several: Boolean, open: (S
                             )
                         }
                         if (p > 0f) Txt(
-                            item.name, Modifier.reveal(p).padding(start = 16.dp).alpha(p), size = 16.sp, color = fg,
+                            item.name(debrid), Modifier.reveal(p).padding(start = 16.dp).alpha(p), size = 16.sp, color = fg,
                             weight = if (focused) FontWeight.SemiBold else FontWeight.Medium,
                         )
                     }

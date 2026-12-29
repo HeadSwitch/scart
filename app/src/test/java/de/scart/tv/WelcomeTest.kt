@@ -169,6 +169,13 @@ class WelcomeTest : UiBase() {
             until("Real-Debrid") { shown("WebDAV-Passwort") && !shown("Adresse") }
             shot("01-schritt-debrid")
             press(RIGHT, OK)
+            until("AllDebrid") { shown("API-Schlüssel") && !shown("WebDAV-Passwort") }
+            press(RIGHT, OK)
+            until("Premiumize") { shown("Kundennummer") }
+            press(DOWN)
+            if (focused != "WebDAV") press(LEFT)
+            assertEquals("zweite Zeile", "WebDAV", focused)
+            press(OK)
             until("WebDAV") { shown("Adresse") }
             press(DOWN, DOWN)
             fill("Adresse", dav.address)

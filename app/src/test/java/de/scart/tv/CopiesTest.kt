@@ -224,7 +224,7 @@ class CopiesTest {
             d.execSQL("INSERT INTO Category VALUES(0,'1','Science-Fiction',0,1)")
             d.version = 1
         }
-        val db = Room.databaseBuilder(context, ScartDb::class.java, "alt.db").addMigrations(ScartDb.TO_2, ScartDb.TO_3, ScartDb.TO_4, ScartDb.TO_5).build()
+        val db = Room.databaseBuilder(context, ScartDb::class.java, "alt.db").addMigrations(ScartDb.TO_2, ScartDb.TO_3, ScartDb.TO_4, ScartDb.TO_5, ScartDb.TO_6).build()
         try {
             assertEquals(3_000_000, db.dao().continueWatching().first().single().progress.position)
             assertEquals("m1", db.dao().favorites().first().single().key)

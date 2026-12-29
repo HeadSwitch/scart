@@ -29,23 +29,26 @@ import kotlinx.coroutines.delay
 private const val ROWS = 6
 private const val STEP = 30 * 60_000L
 private const val WINDOW = 4 * STEP
+private const val DAY = 24 * 60 * 60_000L
 
 private class GuideMemory {
     var group by mutableIntStateOf(0)
     var row by mutableIntStateOf(0)
     var header by mutableStateOf(false)
+    /** 0 steht fuer jetzt. */
     var at by mutableLongStateOf(0)
 }
 
 /** Null als Kategorie steht fuer Lieblingssender. Alle Abfragen benutzen das aktive Profil. */
 private data class GuideGroup(val id: String?, val name: String)
 
-internal fun guideStep(programs: List<Program>, time: Long, direction: Int, now: Long): Long {
+/** [first] ist die frueheste Zeit, mit Archiv liegt sie vor [now]. */
+internal fun guideStep(programs: List<Program>, time: Long, direction: Int, now: Long, first: Long = now): Long {
     val boundary = if (direction > 0) programs.firstOrNull { it.start > time }?.start
         else programs.lastOrNull { it.start < time && it.stop <= time }?.start
     val fallback = time + STEP * direction
     val next = if (boundary == null || kotlin.math.abs(boundary - time) > WINDOW) fallback else boundary
-    return next.coerceIn(now, now + 36 * 3_600_000L - 1)
+    return next.coerceIn(first, now + 36 * 3_600_000L - 1)
 }
 
 @Composable
@@ -86,11 +89,14 @@ fun GuideScreen(app: Ui) {
             now = lib.time()
         }
     }
-    val at = memory.at.coerceIn(now, now + 36 * 3_600_000L - 1)
-    val from = (now / STEP + ((at / STEP - now / STEP) / 4) * 4) * STEP
     val current = page?.getOrNull(memory.row - offset)
+    val first = now - (current?.archive ?: 0) * DAY
+    val at = if (memory.at == 0L) now else memory.at.coerceIn(first, now + 36 * 3_600_000L - 1)
+    val from = (now / STEP + Math.floorDiv(at / STEP - now / STEP, 4L) * 4) * STEP
+    val past = at < now
     val programs = current?.let { schedules[it.key] }.orEmpty()
     val selected = programs.firstOrNull { at in it.start until it.stop }
+    val over = selected != null && selected.stop <= now
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         app.claimFocus()
@@ -100,13 +106,18 @@ fun GuideScreen(app: Ui) {
         if (memory.header) {
             memory.group = (memory.group + by).mod(categories.size)
             memory.row = 0
-        } else memory.at = guideStep(programs, at, by, now)
+        } else memory.at = guideStep(programs, at, by, now, first).let { to ->
+            val running = programs.firstOrNull { now in it.start until it.stop }
+            // Was gerade laeuft, zaehlt als jetzt, auch wenn es vorhin begonnen hat. Zurueck geht es davor weiter.
+            if (running == null || to !in running.start until running.stop) to
+            else if (by > 0 || at > now || current?.archive == 0) 0 else (running.start - 1).coerceAtLeast(first)
+        }
     }
 
     Column(Modifier.fillMaxSize().background(Ink).onPreviewKeyEvent { e ->
         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
         when (e.key) {
-            Key.DirectionLeft -> if (!memory.header && at == now) memory.header = true else shift(-1)
+            Key.DirectionLeft -> if (!memory.header && at == now && current?.archive == 0) memory.header = true else shift(-1)
             Key.DirectionRight -> shift(1)
             Key.DirectionUp -> if (memory.row == 0) memory.header = true else memory.row--
             Key.DirectionDown -> if (memory.header) memory.header = false
@@ -114,6 +125,7 @@ fun GuideScreen(app: Ui) {
             Key.MediaRewind -> memory.at = 0
             Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                 if (memory.header) { memory.at = 0; memory.header = false }
+                else if (over) selected?.takeIf { it.archive != null }?.let { app.open(Screen.Play(current!!.key, null, restart = true, program = it)) }
                 else current?.let { app.open(it) }
             }
             else -> return@onPreviewKeyEvent false
@@ -132,6 +144,10 @@ fun GuideScreen(app: Ui) {
         Row(Modifier.fillMaxWidth().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
             val interval = selected?.let { Language.time(it.start) + " – " + Language.time(it.stop) }
             Txt(interval ?: if (at == now) tr(R.string.guide_live_now) else Language.time(at), Modifier.width(178.dp), color = Soft)
+            if (over) Txt(
+                tr(if (selected?.archive != null) R.string.guide_past else R.string.guide_gone),
+                Modifier.padding(end = 14.dp).clip(Corner).background(Tile).padding(10.dp, 4.dp), size = 12.sp, color = Soft,
+            )
             Txt(selected?.title ?: tr(if (current != null && current.key in schedules) R.string.guide_empty else R.string.loading),
                 Modifier.weight(1f), size = 19.sp, weight = FontWeight.SemiBold)
         }
@@ -143,15 +159,18 @@ fun GuideScreen(app: Ui) {
             Column(Modifier.fillMaxSize()) {
                 page.orEmpty().take(ROWS).forEachIndexed { index, channel ->
                     key(channel.key) {
-                        LaunchedEffect(channel, schedules, revision, version) {
+                        LaunchedEffect(channel, schedules, revision, version, past) {
                             delay(120)
                             while (true) {
-                                schedules[channel.key] = lib.guide(channel)
+                                val next = lib.guide(channel)
+                                // Der Rueckblick ist gross, deshalb erst, wenn jemand zurueckblaettert.
+                                val before = if (past) lib.archive(channel).filter { p -> next.none { it.start < p.stop && p.start < it.stop } } else emptyList()
+                                schedules[channel.key] = before + next
                                 delay(60_000)
                             }
                         }
                         val active = !memory.header && memory.row == offset + index
-                        GuideRow(channel, schedules[channel.key], from, at, active)
+                        GuideRow(channel, schedules[channel.key], from, at, active, now)
                     }
                 }
             }
@@ -160,17 +179,20 @@ fun GuideScreen(app: Ui) {
                     .height((page.orEmpty().size.coerceAtMost(ROWS) * 53).dp).background(Accent.copy(alpha = .7f)))
             }
         }
-        Txt(tr(if (memory.header) R.string.guide_group_help else R.string.guide_help), color = Soft, size = 13.sp)
+        Txt(tr(if (memory.header) R.string.guide_group_help else if (over && selected?.archive != null) R.string.guide_past_help else if (current != null && current.archive > 0) R.string.guide_archive_help else R.string.guide_help), color = Soft, size = 13.sp)
     }
 }
 
 @Composable
-private fun GuideRow(channel: Title, programs: List<Program>?, from: Long, at: Long, active: Boolean) {
+private fun GuideRow(channel: Title, programs: List<Program>?, from: Long, at: Long, active: Boolean, now: Long) {
     Row(Modifier.fillMaxWidth().height(53.dp).padding(bottom = 4.dp)
         .then(if (active) Modifier.border(1.dp, Paper, Corner) else Modifier),
         verticalAlignment = Alignment.CenterVertically) {
-        Txt(channel.name, Modifier.width(178.dp).padding(horizontal = 10.dp),
-            color = if (active) Paper else Soft, weight = FontWeight.SemiBold)
+        Row(Modifier.width(178.dp).padding(horizontal = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Txt(channel.name, Modifier.weight(1f, fill = false), color = if (active) Paper else Soft, weight = FontWeight.SemiBold)
+            // Hier laesst sich zurueckblaettern.
+            if (channel.archive > 0) Icon(Icons.Restart, 12.dp, Dim)
+        }
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().padding(3.dp)) {
             val visible = programs?.filter { it.start < from + WINDOW && it.stop > from }
             if (visible.isNullOrEmpty()) {
@@ -185,7 +207,7 @@ private fun GuideRow(channel: Title, programs: List<Program>?, from: Long, at: L
                     .fillMaxHeight().padding(end = 3.dp).clip(Corner).background(if (on) Paper else Tile),
                     contentAlignment = Alignment.CenterStart) {
                     if (width > 32.dp) Txt(p.title, Modifier.padding(horizontal = 9.dp), size = 13.sp,
-                        color = if (on) Ink else Paper)
+                        color = if (on) Ink else if (p.stop <= now && p.archive == null) Faded else Paper)
                 }
             }
         }

@@ -11,6 +11,7 @@ import de.scart.tv.net.Pairing
 import de.scart.tv.net.VpnException
 import de.scart.tv.tr
 import java.io.IOException
+import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -44,12 +45,12 @@ sealed interface SyncState {
 /** Unter welcher Adresse das Netz dieses Geraet sieht. */
 data class PublicIp(val address: String, val country: String?, val provider: String?, val lat: Double? = null, val lon: Double? = null)
 
-/** Eine Sendung, Zeiten in Millisekunden. */
-data class Program(val title: String, val start: Long, val stop: Long)
+/** Eine Sendung, Zeiten in Millisekunden. [archive] ist ihr Beginn in der Zeit des Servers, wenn sie sich nachholen laesst. */
+data class Program(val title: String, val start: Long, val stop: Long, val archive: LocalDateTime? = null)
 
-/** Was abgespielt wird: ein Film oder eine Folge. */
-data class Playable(val title: Title, val episode: Episode?) {
-    val live get() = title.kind == LIVE
+/** Was abgespielt wird: ein Film, eine Folge, ein Sender oder von dort eine vergangene Sendung. */
+data class Playable(val title: Title, val episode: Episode?, val program: Program? = null) {
+    val live get() = title.kind == LIVE && program == null
     val key get() = episode?.key ?: title.key
 }
 
@@ -123,7 +124,10 @@ class Library(
 
     internal fun changed() = _version.update { it + 1 }
 
-    internal fun forgetGuides() = guides.evictAll()
+    internal fun forgetGuides() {
+        guides.evictAll()
+        archives.evictAll()
+    }
 
     suspend fun setTmdbKey(key: String?): Boolean {
         val k = key?.trim().orEmpty()
@@ -341,6 +345,25 @@ class Library(
         schedule
     }
 
+    private val archives = android.util.LruCache<String, Pair<Long, List<Program>>>(24)
+
+    /** Was auf einem Sender schon lief, soweit der Anbieter es noch weiss. Leer ohne Archiv. */
+    suspend fun archive(channel: Title): List<Program> {
+        if (channel.archive == 0) return emptyList()
+        return guideSlots.withPermit {
+            archives[channel.key]?.let { (until, list) -> if (now() < until) return list }
+            val time = now()
+            val list = try {
+                toPrograms(source().details("get_simple_data_table", "stream_id", channel.sourceId), time - channel.archive * DAY)
+                    .filter { it.start < time }
+            } catch (e: SourceException) {
+                emptyList()
+            }
+            archives.put(channel.key, time + (if (list.isEmpty()) 60_000L else 10 * 60_000L) to list)
+            list
+        }
+    }
+
     private suspend fun enrichTitle(title: Title, full: Boolean): Extra = locks[title.key.hashCode() and 63].withLock {
         var e = dao.extra(title.key) ?: Extra(title.key)
         val before = e
@@ -440,15 +463,19 @@ class Library(
             ?.let { Playable(p.title, it) }
     }
 
-    fun url(p: Playable): String =
-        if (p.title.own) p.episode?.path ?: p.title.path
+    /** [skip] ueberspringt den Anfang einer vergangenen Sendung, auf ganze Minuten: Genauer nimmt es der Server nicht. */
+    fun url(p: Playable, skip: Long = 0): String =
+        if (p.program?.archive != null) source().archiveUrl(
+            p.title.sourceId, p.program.archive.plusMinutes(skip / 60_000), ((p.program.stop - p.program.start - skip + 59_999) / 60_000).coerceAtLeast(1),
+        )
+        else if (p.title.own) p.episode?.path ?: p.title.path
         else if (p.title.listed) lists.url(p.episode?.path ?: p.title.path)
         else if (p.episode != null) source().streamUrl(SERIES, p.episode.sourceId, p.episode.ext)
         else source().streamUrl(p.title.kind, p.title.sourceId, p.title.ext)
 
     /** Merkt sich die Stelle. Ist eine Folge zu Ende, rueckt die naechste in "Weiterschauen" nach. */
     suspend fun saveProgress(p: Playable, position: Long, duration: Long) {
-        if (duration <= 0 || p.live) return
+        if (duration <= 0 || p.title.kind == LIVE) return
         val finished = isFinished(position, duration)
         if (!finished && position < MIN_WATCHED) return
         val t = now()
@@ -560,8 +587,8 @@ class Library(
 
     companion object {
         private const val BATCH = 500
-        /** Hochzaehlen, wenn ein Abruf Neues speichert: 1 Sender, 2 Rohnamen, 3 Kennungen fuers Programm. */
-        private const val FORMAT = 3
+        /** Hochzaehlen, wenn ein Abruf Neues speichert: 1 Sender, 2 Rohnamen, 3 Kennungen fuers Programm, 4 Archiv. */
+        private const val FORMAT = 4
         private const val DAY = 24 * 60 * 60 * 1000L
         private const val WEEK = 7 * DAY
         private const val MONTH = 30 * DAY
@@ -573,6 +600,7 @@ class Library(
         private val TITLE_KEYS = setOf(
             "stream_id", "series_id", "name", "stream_icon", "cover", "plot", "genre", "rating", "added", "last_modified",
             "category_id", "container_extension", "num", "backdrop_path", "releaseDate", "release_date", "year", "tmdb", "tmdb_id", "epg_channel_id",
+            "tv_archive", "tv_archive_duration",
         )
 
         /** Hoechstens die letzten drei Minuten gelten als Abspann. */
@@ -586,7 +614,8 @@ class Library(
             return (source + xml.filter { p -> source.none { it.start < p.stop && p.start < it.stop } }).sortedBy { it.start }
         }
 
-        internal fun toPrograms(j: JSONObject): List<Program> = j.optJSONArray("epg_listings").objects().mapNotNull { p ->
+        /** Mit [since] tragen vergangene Sendungen ab dieser Zeit ihren Beginn fuers Nachholen. */
+        internal fun toPrograms(j: JSONObject, since: Long = Long.MAX_VALUE): List<Program> = j.optJSONArray("epg_listings").objects().mapNotNull { p ->
             val title = p.text("title")?.let { raw ->
                 // Die Texte kommen in Base64, bei manchen Servern aber auch einfach so.
                 runCatching { String(android.util.Base64.decode(raw, android.util.Base64.DEFAULT)) }.getOrNull()
@@ -594,8 +623,12 @@ class Library(
             }?.trim()
             val start = p.text("start_timestamp")?.toLongOrNull()
             val stop = p.text("stop_timestamp")?.toLongOrNull()
-            if (title.isNullOrEmpty() || start == null || stop == null || stop <= start) null else Program(title, start * 1000, stop * 1000)
+            if (title.isNullOrEmpty() || start == null || stop == null || stop <= start) null
+            else Program(title, start * 1000, stop * 1000, if (start * 1000 >= since && p.text("has_archive") != "0") serverTime(p.text("start")) else null)
         }.sortedBy { it.start }
+
+        /** "2026-12-29 20:15:00", ohne Zeitzone. Fehlt es, bleibt nur, die Sendung nicht anzubieten. */
+        private fun serverTime(s: String?): LocalDateTime? = s?.let { runCatching { LocalDateTime.parse(it.trim().replace(' ', 'T')) }.getOrNull() }
 
         internal fun toTitle(kind: Int, m: Map<String, String>, gen: Long): Title? {
             if (kind == LIVE) {
@@ -606,6 +639,7 @@ class Library(
                     // Sortiert wird absteigend, Sender sollen aber mit Nummer 1 beginnen.
                     added = -(m["num"]?.toLongOrNull() ?: id), categoryId = m["category_id"] ?: "", ext = "ts", tmdbId = null, gen = gen, raw = m["name"].orEmpty(),
                     epg = m["epg_channel_id"].orEmpty().trim().lowercase(),
+                    archive = if (m["tv_archive"] == "1") (m["tv_archive_duration"]?.toIntOrNull() ?: 1).coerceIn(1, 30) else 0,
                 )
             }
             val id = (if (kind == MOVIE) m["stream_id"] else m["series_id"])?.toLongOrNull() ?: return null

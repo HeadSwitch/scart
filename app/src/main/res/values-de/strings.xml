@@ -183,13 +183,19 @@
     <string name="own_missing_address">Bitte eine Adresse angeben, etwa https://nas.beispiel.de/dav</string>
     <string name="example_dav">https://nas.beispiel.de/dav</string>
     <string name="own_no_https">Ohne HTTPS geht dein Passwort unverschlüsselt durchs Netz. Zu Hause ist das meist vertretbar, übers Internet nicht.</string>
-    <string name="debrid_text">Ein eigener Bereich im Menü mit den Filmen und Serien aus deinem Konto bei Real-Debrid.</string>
+    <string name="debrid_text">Ein eigener Bereich im Menü mit den Filmen und Serien aus deinem Konto bei Real-Debrid, AllDebrid oder Premiumize.</string>
     <string name="debrid_help">Benutzername und WebDAV-Passwort stehen auf real-debrid.com in deinem Konto. Das WebDAV-Passwort ist ein anderes als das, mit dem du dich dort anmeldest.</string>
-    <string name="debrid_switch">Real-Debrid, %1$s</string>
     <string name="debrid_pass">WebDAV-Passwort</string>
     <string name="debrid_missing">Bitte Benutzername und WebDAV-Passwort angeben.</string>
-    <string name="debrid_open">Konto bei Real-Debrid öffnen</string>
-    <string name="debrid_empty">In deinem Konto bei Real-Debrid liegen keine Videos.</string>
+    <string name="alldebrid_key">API-Schlüssel</string>
+    <string name="alldebrid_missing">Bitte den API-Schlüssel angeben.</string>
+    <string name="alldebrid_help">Lege auf alldebrid.com unter „API keys“ einen Schlüssel an und trage ihn hier ein. Ein Passwort brauchst du nicht.</string>
+    <string name="premiumize_id">Kundennummer</string>
+    <string name="premiumize_pin">PIN (API-Schlüssel)</string>
+    <string name="premiumize_missing">Bitte Kundennummer und PIN angeben.</string>
+    <string name="premiumize_help">Kundennummer und PIN, auch API-Schlüssel genannt, stehen auf premiumize.me in deinem Konto.</string>
+    <string name="debrid_open">Konto bei %1$s öffnen</string>
+    <string name="debrid_empty">In deinem Konto bei %1$s liegen keine Videos.</string>
 
     <!-- VPN -->
     <string name="vpn_safe">Geschützt</string>
@@ -433,12 +439,12 @@
     <string name="loading_series">Serien werden geladen</string>
     <string name="loading_channels">Sender werden geladen</string>
     <string name="loading_own">Eigene Medien werden gelesen</string>
-    <string name="loading_debrid">Real-Debrid wird gelesen</string>
+    <string name="loading_debrid">%1$s wird gelesen</string>
     <string name="loading_count">%1$s: %2$d</string>
     <string name="source_missing">Es ist keine Quelle eingerichtet.</string>
     <string name="library_failed">Die Bibliothek konnte nicht geladen werden.</string>
     <string name="own_failed">Die eigenen Medien konnten nicht geladen werden.</string>
-    <string name="debrid_failed">Real-Debrid konnte nicht geladen werden.</string>
+    <string name="debrid_failed">%1$s konnte nicht geladen werden.</string>
     <string name="source_not_xtream">Der Server antwortet nicht wie ein Xtream-Server.</string>
     <string name="login_wrong">Benutzername oder Passwort ist falsch.</string>
     <string name="account_inactive">Das Konto ist nicht aktiv (Status: %1$s).</string>
@@ -452,8 +458,8 @@
     <string name="source_lost">Die Verbindung zum Server ist abgebrochen.</string>
     <string name="source_unreadable">Der Server hat unlesbare Daten geschickt.</string>
     <string name="dav_refused">Der Speicher verweigert den Zugriff.</string>
-    <string name="debrid_wrong">Benutzername oder WebDAV-Passwort ist falsch. Dein normales Passwort gilt hier nicht.</string>
-    <string name="debrid_refused">Real-Debrid verweigert den Zugriff. Läuft dein VPN, versuche einen anderen Server.</string>
+    <string name="debrid_wrong">%1$s nimmt diese Angaben nicht an. Bitte vergleiche sie mit deinem Konto dort.</string>
+    <string name="debrid_refused">%1$s verweigert den Zugriff. Läuft dein VPN, versuche einen anderen Server.</string>
     <string name="dav_busy">Zu viele Anfragen. Bitte in ein paar Minuten noch einmal versuchen.</string>
     <string name="dav_no_folder">Diesen Ordner gibt es dort nicht.</string>
     <string name="dav_none">Unter dieser Adresse gibt es kein WebDAV.</string>
@@ -467,6 +473,10 @@
     <string name="guide_group_help">Links / rechts für Kategorien  ·  Runter zu Sendern  ·  OK für jetzt</string>
     <string name="guide_empty">Keine Programmdaten</string>
     <string name="guide_live_now">Jetzt</string>
+    <string name="guide_past">Nachholen</string>
+    <string name="guide_gone">Nicht mehr verfügbar</string>
+    <string name="guide_past_help">OK spielt die Sendung von Anfang an  ·  Links / rechts für die Zeit</string>
+    <string name="guide_archive_help">Hoch zu Kategorien  ·  Links für vergangene Sendungen  ·  OK für Live-TV</string>
 
     <string name="welcome_hello">Hallo.</string>
     <string name="welcome_text">Schön, dass du da bist. Ein paar kurze Schritte, dann ist Scart bereit. Das meiste kannst du überspringen und später ändern.</string>
@@ -495,7 +505,7 @@
     <string name="welcome_m3u">M3U-Link</string>
     <string name="welcome_m3u_text">Eine Liste als Internetadresse, auch mit EPG</string>
     <string name="welcome_only_own">Nur eigene Dateien</string>
-    <string name="welcome_only_own_text">Von TorBox, Real-Debrid oder einem WebDAV-Speicher</string>
+    <string name="welcome_only_own_text">Von TorBox, einem Debrid-Dienst oder WebDAV</string>
     <string name="welcome_phone">Am Handy eintippen</string>
     <string name="welcome_phone_text">Am einfachsten: QR-Code scannen, ausfüllen, senden</string>
     <string name="welcome_phone_intro">Deine Angaben gehen verschlüsselt direkt an deinen Fernseher und sonst nirgendwohin.</string>
@@ -514,7 +524,6 @@
     <string name="welcome_own_no">Nein, danke</string>
     <string name="welcome_own_text">Sie bekommen einen eigenen Bereich im Menü. Weitere kannst du später in den Einstellungen verbinden.</string>
     <string name="welcome_torbox_text">Mit E-Mail und Passwort von TorBox</string>
-    <string name="welcome_debrid_text">Mit Benutzername und WebDAV-Passwort</string>
     <string name="welcome_webdav_text">NAS, Nextcloud und anderer Speicher</string>
     <string name="welcome_done">Alles bereit.</string>
     <string name="welcome_done_text">Deine Bibliothek ist da. Viel Spaß beim Schauen.</string>

@@ -80,7 +80,7 @@ class ScartApp : Application(), SingletonImageLoader.Factory {
     }
 
     val library by lazy {
-        val db = Room.databaseBuilder(this, ScartDb::class.java, "lumen.db").addMigrations(ScartDb.TO_2, ScartDb.TO_3, ScartDb.TO_4, ScartDb.TO_5).build()
+        val db = Room.databaseBuilder(this, ScartDb::class.java, "lumen.db").addMigrations(ScartDb.TO_2, ScartDb.TO_3, ScartDb.TO_4, ScartDb.TO_5, ScartDb.TO_6).build()
         Library(this, db, http, prefs, scope, davAuth = davAuth, watch = watch)
     }
 

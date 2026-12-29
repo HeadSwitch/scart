@@ -14,6 +14,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -430,7 +431,7 @@ private fun Message(error: String?, hint: String? = null) = Box(Modifier.height(
  * dann am Handy stehen. Gibt die offene Seite zurueck, solange der QR-Code zu sehen ist.
  */
 @Composable
-private fun rememberPhone(app: Ui, form: () -> ByteArray, take: suspend (Map<String, String>) -> Unit): Pair<Pairing?, (Boolean) -> Unit> {
+internal fun rememberPhone(app: Ui, form: () -> ByteArray, take: suspend (Map<String, String>) -> Unit): Pair<Pairing?, (Boolean) -> Unit> {
     val w = app.welcome
     fun close() {
         val p = w.pairing ?: return
@@ -451,7 +452,7 @@ private fun rememberPhone(app: Ui, form: () -> ByteArray, take: suspend (Map<Str
 }
 
 @Composable
-private fun PhoneSteps(pairing: Pairing, title: String, onClose: () -> Unit) = PairingScreen(
+internal fun PhoneSteps(pairing: Pairing, title: String, onClose: () -> Unit) = PairingScreen(
     pairing, title, listOf(tr(R.string.welcome_phone_fill) to tr(R.string.welcome_phone_fill_text), tr(R.string.welcome_phone_send) to tr(R.string.welcome_phone_send_text)), onClose,
 )
 
@@ -572,11 +573,10 @@ private fun OwnStep(app: Ui) {
         val ready = listOf(own, debrid).filter { it.visible }.joinToString("  ·  ") { it.account!!.base.host }
         if (ready.isNotEmpty()) Choice(tr(R.string.welcome_next), ready, Icons.Check, done, Modifier.focusRequester(first))
         else Choice(tr(R.string.welcome_own_no), tr(R.string.welcome_later), Icons.Check, done, Modifier.focusRequester(first))
-        for (s in Service.entries) Choice(s.label, tr(when (s) {
-            Service.TorBox -> R.string.welcome_torbox_text
-            Service.Debrid -> R.string.welcome_debrid_text
-            Service.WebDav -> R.string.welcome_webdav_text
-        }), s.icon, { w.service = s; w.go(WelcomeStep.Storage) })
+        val open = { s: Service -> w.service = s; w.go(WelcomeStep.Storage) }
+        Choice("TorBox", tr(R.string.welcome_torbox_text), Icons.Folder, { open(Service.TorBox) })
+        Choice("Debrid", Service.entries.filter { it.storage == Storage.Debrid }.joinToString(", ") { it.label }, Icons.Cloud, { open(Service.RealDebrid) })
+        Choice("WebDAV", tr(R.string.welcome_webdav_text), Icons.Folder, { open(Service.WebDav) })
     }
 }
 
@@ -598,15 +598,7 @@ private fun StorageStep(app: Ui, source: Boolean) {
         if (source) w.go(WelcomeStep.Done)
     }
     val (pairing, phone) = rememberPhone(app, {
-        phoneForm(
-            context, service.label, tr(R.string.welcome_phone_intro),
-            listOfNotNull(
-                if (service.fixed) null else FormField("server", tr(R.string.address), "", tr(R.string.example_dav), "url"),
-                FormField("user", service.userLabel, needed = service.fixed), FormField("pass", service.passLabel, needed = service.fixed),
-            ),
-            // Dort steht das WebDAV-Passwort, am Handy ist es gleich kopiert.
-            if (service == Service.Debrid) tr(R.string.debrid_open) to "https://real-debrid.com/account" else null,
-        )
+        service.form(context)
     }) { connect(it["server"].orEmpty(), it["user"].orEmpty(), it["pass"].orEmpty()) }
     LaunchedEffect(pairing == null) { if (pairing == null) phoneButton.requestFocus() }
     pairing?.let { return PhoneSteps(it, service.label) { phone(false) } }
@@ -625,15 +617,17 @@ private fun StorageStep(app: Ui, source: Boolean) {
         }
     }
     Page(tr(R.string.welcome_own), service.help) {
-        Row(Modifier.focusRestorer(kind).focusGroup(), Arrangement.spacedBy(10.dp)) {
+        // Passt nicht in eine Zeile.
+        FlowRow(Modifier.focusRestorer(kind).focusGroup(), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(8.dp)) {
             for (s in Service.entries) Pill(
                 s.label, { w.service = s; error = null }, if (s == service) Modifier.focusRequester(kind) else Modifier, selected = s == service,
             )
         }
         Choice(tr(R.string.welcome_phone), tr(R.string.welcome_phone_text), Icons.Phone, { phone(true) }, Modifier.focusRequester(phoneButton))
         if (!service.fixed) Entry(tr(R.string.address), w.server, { w.server = it }, tr(R.string.example_dav), server, user, address = true)
-        Entry(service.userLabel, w.user, { w.user = it }, tr(R.string.welcome_press_ok), user, pass)
-        Entry(service.passLabel, w.pass, { w.pass = it }, tr(R.string.welcome_press_ok), pass, connect, secret = true)
+        val second = service.passLabel
+        Entry(service.userLabel, w.user, { w.user = it }, tr(R.string.welcome_press_ok), user, if (second != null) pass else connect)
+        if (second != null) Entry(second, w.pass, { w.pass = it }, tr(R.string.welcome_press_ok), pass, connect, secret = true)
         Pill(if (busy) tr(R.string.checking) else tr(R.string.connect), ::submit, Modifier.padding(top = 2.dp).focusRequester(connect))
         Message(error, if (!service.fixed && w.server.trim().startsWith("http://", true)) tr(R.string.own_no_https) else null)
     }

@@ -23,13 +23,13 @@ const val LIVE = 2
 /** Aus dem eigenen WebDAV-Speicher, getrennt von der Quelle. */
 const val OWN_MOVIE = 3
 const val OWN_SERIES = 4
-/** Aus dem Konto bei Real-Debrid, mit eigenem Bereich neben den eigenen Medien. */
+/** Aus dem Konto bei einem Debrid-Dienst, mit eigenem Bereich neben den eigenen Medien. */
 const val DEBRID_MOVIE = 5
 const val DEBRID_SERIES = 6
 
 /**
  * Film, Serie oder Sender. [key] ist bei der Quelle "m", "s" oder "l" plus deren Nummer, bei eigenen Medien
- * "w" oder "v" plus Pruefsumme, bei Real-Debrid mit einem "r" davor, bei der eigenen M3U-Liste "p" plus Art und Pruefsumme.
+ * "w" oder "v" plus Pruefsumme, bei Debrid-Diensten mit einem "r" davor, bei der eigenen M3U-Liste "p" plus Art und Pruefsumme.
  */
 @Entity(indices = [Index("kind", "categoryId", "added"), Index("kind", "added"), Index("fold"), Index("tmdbId")])
 data class Title(
@@ -56,6 +56,8 @@ data class Title(
     val path: String = "",
     /** Kennung in Programmdaten, nur bei Sendern. */
     val epg: String = "",
+    /** Wie viele Tage lang der Anbieter Sendungen aufhebt, nur bei Sendern. */
+    val archive: Int = 0,
 ) {
     val series get() = kind == SERIES || kind == OWN_SERIES || kind == DEBRID_SERIES
     /** Aus einem eigenen Speicher, siehe [Storage]. */
@@ -569,7 +571,7 @@ class Converters {
         Title::class, Category::class, Extra::class, Episode::class, Progress::class, Favorite::class, Chart::class,
         CategoryRule::class, Twin::class, Choice::class, Voice::class, Profile::class, Allowed::class, Show::class, EpgName::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 @androidx.room.TypeConverters(Converters::class)
@@ -632,6 +634,11 @@ abstract class ScartDb : RoomDatabase() {
                     "PRIMARY KEY(channel, start))",
                 "CREATE TABLE EpgName (name TEXT NOT NULL, channel TEXT NOT NULL, PRIMARY KEY(name))",
             ).forEach(db::execSQL)
+        }
+
+        /** Sendungen nachholen. */
+        val TO_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE Title ADD COLUMN archive INTEGER NOT NULL DEFAULT 0")
         }
     }
 }

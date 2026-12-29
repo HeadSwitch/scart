@@ -408,7 +408,8 @@ fun AllowedScreen(app: Ui, id: Int) {
             Spacer(Modifier.weight(1f))
             for (s in Storage.entries) if ((if (s == Storage.Debrid) debrid else own).visible) {
                 val on = allowed.any { it.kind == s.movie }
-                Pill(tr(if (s == Storage.Debrid) R.string.debrid_switch else R.string.own_switch, if (on) tr(R.string.on) else tr(R.string.off)), {
+                val state = tr(if (on) R.string.on else R.string.off)
+                Pill(if (s == Storage.Debrid) debrid.debridName + ", " + state else tr(R.string.own_switch, state), {
                     app.background.launch { listOf(s.movie, s.series).forEach { lib.profiles.allow(id, it, listOf(""), !on) } }
                 }, icon = if (s == Storage.Debrid) Icons.Cloud else Icons.Folder)
             }

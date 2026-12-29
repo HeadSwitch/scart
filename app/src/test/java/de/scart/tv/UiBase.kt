@@ -32,11 +32,13 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.job
 import org.junit.After
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -48,10 +50,17 @@ abstract class UiBase {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     val fake by lazy { Fake() }
     val player by lazy { FakePlayer() }
-    val app by lazy { Ui(fake.library, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), fake.vpn, fake.updater) { player } }
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val app by lazy { Ui(fake.library, background, fake.vpn, fake.updater) { player } }
 
     @After fun end() {
         rule.activityRule.scenario.close()
+        // Beim Verlassen speichert der Player noch seine Stelle. Erst danach darf die Datenbank zu.
+        for (i in 1..150) {
+            if (background.coroutineContext.job.children.none()) break
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
         fake.close()
     }
 
@@ -135,6 +144,8 @@ class FakePlayer : SimpleBasePlayer(Looper.getMainLooper()) {
     private var problem: PlaybackException? = null
     private var chosen = TrackSelectionParameters.DEFAULT
     var released = false
+    /** Ein Stream, in dem sich nicht spulen laesst. */
+    var fixed = false
     val length = 2_400_000L
     val now get() = at
 
@@ -155,7 +166,7 @@ class FakePlayer : SimpleBasePlayer(Looper.getMainLooper()) {
             .setPlayerError(problem).setTrackSelectionParameters(chosen).setContentPositionMs { at }
         item?.let {
             b.setPlaylist(listOf(
-                MediaItemData.Builder(it.localConfiguration!!.uri).setMediaItem(it).setDurationUs(length * 1000).setIsSeekable(true)
+                MediaItemData.Builder(it.localConfiguration!!.uri).setMediaItem(it).setDurationUs(length * 1000).setIsSeekable(!fixed)
                     .setTracks(if (ready != Player.STATE_READY && ready != Player.STATE_ENDED) Tracks.EMPTY else Tracks(listOf(audio("de", 6), audio("en", 2), text))).build(),
             ))
         }

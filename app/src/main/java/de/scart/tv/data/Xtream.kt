@@ -10,6 +10,9 @@ import de.scart.tv.net.NoVpnException
 import java.io.IOException
 import java.io.Reader
 import java.io.StringReader
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import okhttp3.HttpUrl
@@ -90,6 +93,11 @@ class Xtream(private val http: OkHttpClient, private val account: Account) {
             .addPathSegment("$id.${ext.ifEmpty { "mp4" }}")
             .build().toString()
 
+    /** Eine vergangene Sendung. [start] steht in der Zeit des Servers, wie er sie im Programm angibt. */
+    fun archiveUrl(id: Long, start: LocalDateTime, minutes: Long): String =
+        account.base.newBuilder().addPathSegment("timeshift").addPathSegment(account.user).addPathSegment(account.pass)
+            .addPathSegment("$minutes").addPathSegment(ARCHIVE_TIME.format(start)).addPathSegment("$id.ts").build().toString()
+
     private suspend fun <T> call(action: String?, extra: Pair<String, String>? = null, read: (Reader) -> T): T {
         val url = account.base.newBuilder().addPathSegment("player_api.php")
             .addQueryParameter("username", account.user)
@@ -130,6 +138,8 @@ class Xtream(private val http: OkHttpClient, private val account: Account) {
     }
 
     companion object {
+        private val ARCHIVE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd:HH-mm", Locale.ROOT)
+
         fun readList(input: Reader, keys: Set<String>, onItem: (Map<String, String>) -> Unit) {
             val json = JsonReader(input).apply { isLenient = true }
             when (json.peek()) {

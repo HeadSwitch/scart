@@ -276,7 +276,7 @@ class EnglishScreenTest : UiBase() {
         until("Formular") { shown("TorBox email") }
         page("eigene")
         press(UP, UP, UP, RIGHT, OK)
-        until("Real-Debrid") { focused == "Real-Debrid" && shown("Real-Debrid account") }
+        until("Debrid") { focused == "Debrid" && shown("AllDebrid or Premiumize") }
         press(DOWN, OK)
         until("Formular") { shown("WebDAV password") }
         page("debrid")
@@ -351,9 +351,11 @@ class EnglishScreenTest : UiBase() {
         rule.runOnUiThread { app.welcome.service = Service.WebDav; app.welcome.go(WelcomeStep.Storage) }
         settle()
         page("schritt-webdav")
-        rule.runOnUiThread { app.welcome.service = Service.Debrid }
-        settle()
-        page("schritt-debrid")
+        for (s in Service.entries) {
+            rule.runOnUiThread { app.welcome.service = s }
+            settle()
+            page("schritt-${s.label.lowercase()}")
+        }
         rule.runOnUiThread { app.showLists = true }
         until("M3U") { shown("Enter on your phone") }
         page("m3u-leer")

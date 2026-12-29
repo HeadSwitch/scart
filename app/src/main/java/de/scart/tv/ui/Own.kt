@@ -1,5 +1,6 @@
 package de.scart.tv.ui
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -49,24 +51,52 @@ import kotlinx.coroutines.launch
 /** Was sich als eigener Speicher verbinden laesst. Ohne [address] gibt der Nutzer sie selbst an. */
 enum class Service(
     val label: String, val storage: Storage, val icon: ImageVector, private val address: String?,
-    private val user: Int, private val pass: Int, private val missing: Int,
+    private val user: Int, private val pass: Int?, private val missing: Int, private val about: Int = R.string.own_names,
+    /** Seite des Dienstes, auf der die Zugangsdaten stehen. */
+    val page: String? = null,
 ) {
     TorBox("TorBox", Storage.Own, Icons.Folder, DavAccount.TORBOX, R.string.own_mail, R.string.password, R.string.own_missing_login),
-    Debrid("Real-Debrid", Storage.Debrid, Icons.Cloud, DavAccount.DEBRID, R.string.username, R.string.debrid_pass, R.string.debrid_missing),
+    RealDebrid(
+        "Real-Debrid", Storage.Debrid, Icons.Cloud, DavAccount.REAL_DEBRID, R.string.username, R.string.debrid_pass, R.string.debrid_missing,
+        R.string.debrid_help, "https://real-debrid.com/account",
+    ),
+    AllDebrid(
+        "AllDebrid", Storage.Debrid, Icons.Cloud, DavAccount.ALL_DEBRID, R.string.alldebrid_key, null, R.string.alldebrid_missing,
+        R.string.alldebrid_help, "https://alldebrid.com/apikeys",
+    ),
+    Premiumize(
+        "Premiumize", Storage.Debrid, Icons.Cloud, DavAccount.PREMIUMIZE, R.string.premiumize_id, R.string.premiumize_pin, R.string.premiumize_missing,
+        R.string.premiumize_help, "https://www.premiumize.me/account",
+    ),
     WebDav("WebDAV", Storage.Own, Icons.Folder, null, R.string.username, R.string.password, R.string.own_missing_address);
 
     /** Fester Dienst: Adresse bekannt, Anmeldung Pflicht. */
     val fixed get() = address != null
     val userLabel get() = tr(user)
-    val passLabel get() = tr(pass)
-    val help get() = tr(if (this == Debrid) R.string.debrid_help else R.string.own_names)
+    /** null, wenn der Dienst nur einen Schluessel will. */
+    val passLabel get() = pass?.let { tr(it) }
+    val help get() = tr(about)
+
+    /** Die Felder fuers Handy, mit Link dorthin, wo die Zugangsdaten stehen: So sind sie gleich kopiert. */
+    fun form(context: Context) = phoneForm(
+        context, label, tr(R.string.welcome_phone_intro),
+        listOfNotNull(
+            if (fixed) null else FormField("server", tr(R.string.address), "", tr(R.string.example_dav), "url"),
+            FormField("user", userLabel, needed = fixed), passLabel?.let { FormField("pass", it, needed = fixed) },
+        ),
+        page?.let { tr(R.string.debrid_open, label) to it },
+    )
 
     fun account(server: String, user: String, pass: String): DavAccount {
-        val account = DavAccount.parse(address ?: server, user, pass)
+        // Neben dem Schluessel verlangt AllDebrid irgendein Passwort, welches, ist egal.
+        val account = DavAccount.parse(address ?: server, user, if (this.pass == null) "scart" else pass)
         if (account == null || fixed && (account.user.isEmpty() || account.pass.isEmpty())) throw SourceException(msg(missing))
         return account
     }
 }
+
+/** Was im Menue und als Titel steht: der verbundene Dienst, sonst der Name der Gattung. */
+val OwnMedia.State.debridName get() = account?.service ?: "Debrid"
 
 /** Filme und Serien aus einem eigenen Speicher. */
 @Composable
@@ -78,7 +108,7 @@ fun OwnScreen(app: Ui, own: OwnMedia) {
     val kinds = listOf(own.storage.movie, own.storage.series)
     val going by remember(own) { lib.dao.continueWatching(kinds) }.collectAsState(null)
     val g = going
-    ShelfScreen(app, version to g, tr(if (debrid) R.string.debrid_empty else R.string.own_empty), version, own.sync) {
+    ShelfScreen(app, version to g, if (debrid) tr(R.string.debrid_empty, own.state.value.debridName) else tr(R.string.own_empty), version, own.sync) {
         if (g == null) null else listOfNotNull(continueShelf(g)) + listOf(
             own.storage.movie to tr(if (debrid) R.string.movies else R.string.own_movies),
             own.storage.series to tr(if (debrid) R.string.series else R.string.own_series),
@@ -94,23 +124,36 @@ fun OwnScreen(app: Ui, own: OwnMedia) {
 fun OwnSetupScreen(app: Ui) {
     var storage by remember { mutableStateOf(Storage.Own) }
     val debrid = storage == Storage.Debrid
+    val connected by app.library.debrid.state.collectAsState()
+    var service by remember { mutableStateOf(Service.TorBox) }
+    val about = Service.entries.find { it.label == connected.account?.service } ?: service
     val tab = remember { FocusRequester() }
     val switch = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
+    val own = app.library.storages.first { it.storage == storage }
+    val context = LocalContext.current
+    val phone = remember { arrayOfNulls<(Boolean) -> Unit>(1) }
+    val (pairing, setPhone) = rememberPhone(app, { service.form(context) }) {
+        own.connect(service.account(it["server"].orEmpty(), it["user"].orEmpty(), it["pass"].orEmpty()))
+        phone[0]?.invoke(false)
+    }
+    phone[0] = setPhone
+    LaunchedEffect(pairing == null) {
+        if (pairing != null) return@LaunchedEffect
         app.claimFocus()
         switch.requestFocus()
     }
+    if (pairing != null) return PhoneSteps(pairing, service.label) { setPhone(false) }
     Row(
         Modifier.fillMaxSize().padding(start = Rail + 12.dp, end = Edge), Arrangement.spacedBy(56.dp), Alignment.CenterVertically,
     ) {
         Column(Modifier.width(310.dp), Arrangement.spacedBy(14.dp)) {
-            Txt(if (debrid) Service.Debrid.label else tr(R.string.own_media), size = 30.sp, weight = FontWeight.Bold)
+            Txt(if (debrid) connected.debridName else tr(R.string.own_media), size = 30.sp, weight = FontWeight.Bold)
             Txt(
                 tr(if (debrid) R.string.debrid_text else R.string.own_text),
                 size = 15.sp, height = 22.sp, color = Soft, lines = 5,
             )
             Txt(
-                (if (debrid) Service.Debrid else Service.WebDav).help,
+                (if (debrid) about else Service.WebDav).help,
                 size = 13.sp, height = 19.sp, color = Dim, lines = 6,
             )
         }
@@ -118,19 +161,20 @@ fun OwnSetupScreen(app: Ui) {
         Column(Modifier.weight(1f).height(400.dp), Arrangement.spacedBy(12.dp)) {
             Row(Modifier.focusRestorer(tab).focusGroup(), Arrangement.spacedBy(10.dp)) {
                 for (s in Storage.entries) Pill(
-                    if (s == Storage.Debrid) Service.Debrid.label else tr(R.string.own_media), { storage = s },
+                    if (s == Storage.Debrid) connected.debridName else tr(R.string.own_media),
+                    { storage = s; service = Service.entries.first { it.storage == s } },
                     if (s == storage) Modifier.focusRequester(tab) else Modifier,
                     if (s == Storage.Debrid) Icons.Cloud else Icons.Folder, selected = s == storage,
                 )
             }
-            key(storage) { Area(app, app.library.storages.first { it.storage == storage }, switch) }
+            key(storage) { Area(app, own, service, switch, { service = it }) { setPhone(true) } }
         }
     }
 }
 
 /** Schalter und Verbindung eines Speichers. */
 @Composable
-private fun Area(app: Ui, own: OwnMedia, switch: FocusRequester) {
+private fun Area(app: Ui, own: OwnMedia, service: Service, switch: FocusRequester, onService: (Service) -> Unit, onPhone: () -> Unit) {
     val state by own.state.collectAsState()
     val sync by own.sync.collectAsState()
     val version by own.version.collectAsState()
@@ -139,7 +183,7 @@ private fun Area(app: Ui, own: OwnMedia, switch: FocusRequester) {
     }
     val scope = rememberCoroutineScope()
     val onOff = tr(if (state.on) R.string.on else R.string.off)
-    val name = tr(if (own.storage == Storage.Debrid) R.string.debrid_switch else R.string.own_switch, onOff)
+    val name = if (own.storage == Storage.Debrid) state.debridName + ", " + onOff else tr(R.string.own_switch, onOff)
     Target(
         { scope.launch { own.setOn(!state.on) } },
         Modifier.fillMaxWidth().height(56.dp).focusRequester(switch).semantics { contentDescription = name },
@@ -154,7 +198,7 @@ private fun Area(app: Ui, own: OwnMedia, switch: FocusRequester) {
         }
     }
     val account = state.account
-    if (state.on && account == null) Connect(own) { switch.requestFocus() }
+    if (state.on && account == null) Connect(own, service, onService, onPhone) { switch.requestFocus() }
     if (state.on && account != null) {
         Txt(
             account.base.host + "  ·  " + if (account.base.isHttps) tr(R.string.encrypted) else tr(R.string.unencrypted),
@@ -179,9 +223,8 @@ private fun Area(app: Ui, own: OwnMedia, switch: FocusRequester) {
 }
 
 @Composable
-private fun Connect(own: OwnMedia, onDone: () -> Unit) {
+private fun Connect(own: OwnMedia, service: Service, onService: (Service) -> Unit, onPhone: () -> Unit, onDone: () -> Unit) {
     val services = Service.entries.filter { it.storage == own.storage }
-    var service by remember { mutableStateOf(services.first()) }
     var server by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
@@ -219,17 +262,21 @@ private fun Connect(own: OwnMedia, onDone: () -> Unit) {
     if (services.size > 1) Row(Modifier.focusRestorer(first).focusGroup(), Arrangement.spacedBy(10.dp)) {
         services.forEachIndexed { i, s ->
             Pill(
-                if (s.fixed) s.label else tr(R.string.own_other), { service = s },
+                if (s.fixed) s.label else tr(R.string.own_other), { error = null; onService(s) },
                 if (i == 0) Modifier.focusRequester(first) else Modifier, selected = s == service,
             )
         }
     }
     if (!service.fixed) Field(tr(R.string.address), server, { server = it }, hint = tr(R.string.example_dav))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.weight(1f)) { Field(service.userLabel, user, { user = it }) }
-        Box(Modifier.weight(1f)) { Field(service.passLabel, pass, { pass = it }, secret = true, last = true, onDone = ::submit) }
+        val second = service.passLabel
+        Box(Modifier.weight(1f)) { Field(service.userLabel, user, { user = it }, last = second == null, onDone = { if (second == null) submit() }) }
+        if (second != null) Box(Modifier.weight(1f)) { Field(second, pass, { pass = it }, secret = true, last = true, onDone = ::submit) }
     }
-    Pill(if (busy) tr(R.string.checking) else tr(R.string.connect), ::submit, Modifier.focusRequester(connect))
+    Row(Modifier.focusRestorer(connect).focusGroup(), Arrangement.spacedBy(10.dp)) {
+        Pill(if (busy) tr(R.string.checking) else tr(R.string.connect), ::submit, Modifier.focusRequester(connect))
+        Pill(tr(R.string.welcome_phone), onPhone, icon = Icons.Phone)
+    }
     val note = error ?: if (!service.fixed && server.trim().startsWith("http://", true)) {
         tr(R.string.own_no_https)
     } else null

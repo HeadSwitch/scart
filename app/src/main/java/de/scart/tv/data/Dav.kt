@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import okhttp3.Credentials
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -31,12 +32,22 @@ data class DavAccount(val base: HttpUrl, val user: String, val pass: String) {
     fun covers(url: HttpUrl) = url.scheme == base.scheme && url.host == base.host && url.port == base.port &&
         url.encodedPath.startsWith(base.encodedPath)
 
+    /** So heisst der Speicher in Meldungen. */
+    val name get() = service ?: base.host
+
+    /** Name des Dienstes, null bei einem eigenen Server. */
+    val service get() = SERVICES[base.host]
+
     // Damit Zugangsdaten nicht versehentlich in Protokollen landen.
     override fun toString() = "DavAccount(${base.host})"
 
     companion object {
         const val TORBOX = "https://webdav.torbox.app/"
-        const val DEBRID = "https://dav.real-debrid.com/"
+        const val REAL_DEBRID = "https://dav.real-debrid.com/"
+        const val ALL_DEBRID = "https://webdav.debrid.it/"
+        const val PREMIUMIZE = "https://webdav.premiumize.me/"
+        private val SERVICES = mapOf(TORBOX to "TorBox", REAL_DEBRID to "Real-Debrid", ALL_DEBRID to "AllDebrid", PREMIUMIZE to "Premiumize")
+            .mapKeys { it.key.toHttpUrl().host }
 
         /** Ohne Schema gilt https, auf http wechselt nur der Nutzer selbst. */
         fun parse(server: String, user: String, pass: String): DavAccount? {
@@ -71,7 +82,9 @@ class DavAuth : Interceptor {
 /** Eine Datei oder ein Ordner. [path] ist lesbar und beginnt unter dem Startordner. */
 data class DavEntry(val url: HttpUrl, val path: String, val folder: Boolean, val size: Long, val modified: Long)
 
-class Dav(private val http: OkHttpClient, private val base: HttpUrl, private val storage: Storage = Storage.Own) {
+class Dav(private val http: OkHttpClient, private val account: DavAccount, private val storage: Storage = Storage.Own) {
+    private val base = account.base
+
     suspend fun check() {
         list(base)
     }
@@ -108,8 +121,8 @@ class Dav(private val http: OkHttpClient, private val base: HttpUrl, private val
         try {
             http.newCall(request).execute().use { r ->
                 when {
-                    r.code == 401 -> throw SourceException(msg(storage.wrong))
-                    r.code == 403 -> throw SourceException(msg(storage.refused))
+                    r.code == 401 -> throw SourceException(msg(storage.wrong, account.name))
+                    r.code == 403 -> throw SourceException(msg(storage.refused, account.name))
                     r.code == 429 -> throw SourceException(msg(R.string.dav_busy))
                     r.code == 404 && folder != base -> throw MissingFolder()
                     r.code == 404 -> throw SourceException(msg(R.string.dav_no_folder))

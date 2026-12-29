@@ -25,6 +25,7 @@ enum class Storage(
 ) {
     /** TorBox oder ein anderer Speicher mit WebDAV. */
     Own(OWN_MOVIE, OWN_SERIES, "", R.string.loading_own, R.string.own_failed, R.string.login_wrong, R.string.dav_refused),
+    /** Real-Debrid, AllDebrid oder Premiumize, immer eins davon. */
     Debrid(DEBRID_MOVIE, DEBRID_SERIES, "r", R.string.loading_debrid, R.string.debrid_failed, R.string.debrid_wrong, R.string.debrid_refused),
 }
 
@@ -70,7 +71,7 @@ class OwnMedia(
         stop()
         auth[storage] = account
         try {
-            Dav(http, account.base, storage).check()
+            Dav(http, account, storage).check()
         } catch (e: Exception) {
             apply(old)
             throw e
@@ -116,7 +117,7 @@ class OwnMedia(
             } catch (e: SourceException) {
                 _sync.value = SyncState.Failed(e.text)
             } catch (e: Exception) {
-                _sync.value = SyncState.Failed(msg(storage.failed))
+                _sync.value = SyncState.Failed(msg(storage.failed, account.name))
             }
         }
     }
@@ -139,9 +140,9 @@ class OwnMedia(
     }
 
     private suspend fun load(account: DavAccount) {
-        val what = msg(storage.loading)
+        val what = msg(storage.loading, account.name)
         _sync.value = SyncState.Running(what)
-        val files = Dav(http, account.base, storage).videos { if (it > 0) _sync.value = SyncState.Running(msg(R.string.loading_count, what, it)) }
+        val files = Dav(http, account, storage).videos { if (it > 0) _sync.value = SyncState.Running(msg(R.string.loading_count, what, it)) }
         val (titles, episodes) = withContext(Dispatchers.Default) { sort(if (storage == Storage.Debrid) once(files) else files, now(), storage) }
         // Poster aus frueheren Durchlaeufen gleich mitnehmen, sonst sind sie bei jedem Auffrischen kurz weg.
         val dressed = titles.chunked(400).flatMap { batch ->
@@ -168,7 +169,7 @@ class OwnMedia(
         private fun hash(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(10).joinToString("") { "%02x".format(it) }
 
         /**
-         * Dieselbe Datei kann bei Real-Debrid in mehreren Ordnern stehen. Es bleibt die mit den meisten Ordnern darueber:
+         * Dieselbe Datei kann bei Debrid-Diensten in mehreren Ordnern stehen. Es bleibt die mit den meisten Ordnern darueber:
          * Deren Namen helfen beim Erkennen.
          */
         internal fun once(files: List<DavEntry>): List<DavEntry> =

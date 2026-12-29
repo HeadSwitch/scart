@@ -294,13 +294,18 @@ class OwnTest {
         servers.forEach { it.close() }
     }
 
-    @Test fun realDebridErklaertDasPasswort() = runBlocking {
+    @Test fun debridDiensteMitIhrenZugaengen() = runBlocking {
         fake.connected()
         val e = assertThrows(SourceException::class.java) { runBlocking { lib.debrid.connect(DavAccount.parse(dav.address, "ich", "falsch")!!) } }
-        assertTrue(e.message, "WebDAV-Passwort" in e.message)
+        assertEquals("localhost nimmt diese Angaben nicht an. Bitte vergleiche sie mit deinem Konto dort.", e.message)
         assertFalse(lib.debrid.state.value.visible)
-        for (s in Service.entries) assertThrows(s.label, SourceException::class.java) { s.account("", "ich", "") }
-        assertEquals("dav.real-debrid.com", Service.Debrid.account("", "ich", "wort").base.host)
+        for (s in Service.entries) if (s != Service.AllDebrid) assertThrows(s.label, SourceException::class.java) { s.account("", "ich", "") }
+        assertThrows(SourceException::class.java) { Service.AllDebrid.account("", " ", "") }
+        for (s in Service.entries.filter { it.fixed }) assertEquals("der Name kommt aus der Adresse", s.label, s.account("", "ich", "wort").service)
+        assertNull(dav.account.service)
+        val key = Service.AllDebrid.account("", "schluessel", "")
+        assertEquals("schluessel", key.user)
+        assertTrue("ohne Passwort lehnt AllDebrid ab", key.pass.isNotEmpty())
     }
 
     @Test fun nurGleicheDateienFallenZusammen() {
@@ -428,12 +433,32 @@ class DebridScreenTest : UiBase() {
         press(UP)
         assertEquals("Eigene Medien", focused)
         press(RIGHT, OK)
-        until("Reiter") { shown("aus deinem Konto bei Real-Debrid") && focused == "Real-Debrid" }
+        until("Reiter") { shown("Real-Debrid, AllDebrid oder Premiumize") && focused == "Debrid" }
         press(DOWN)
-        assertEquals("Real-Debrid, aus", focused)
+        assertEquals("Debrid, aus", focused)
         press(OK)
         until("Formular") { shown("WebDAV-Passwort") }
         assertFalse("keine Adresse noetig", shown("Adresse"))
+        press(DOWN)
+        assertEquals("Real-Debrid", focused)
+        press(RIGHT, OK)
+        until("AllDebrid will nur einen Schluessel") { shown("API-Schlüssel") && !shown("WebDAV-Passwort") && shown("auf alldebrid.com") }
+        shot("55-alldebrid-formular")
+        press(RIGHT, OK)
+        until("Premiumize") { shown("Kundennummer") && shown("PIN (API-Schlüssel)") }
+        press(LEFT, LEFT, OK)
+        until("wieder Real-Debrid") { shown("WebDAV-Passwort") }
+        // Schluessel und Passwoerter tippt niemand gern mit der Fernbedienung.
+        press(DOWN, DOWN)
+        if (focused != "Verbinden") press(DOWN)
+        assertEquals("Verbinden", focused)
+        press(RIGHT, OK)
+        until("QR-Code") { shown("Felder ausfüllen") && app.welcome.pairing != null }
+        val page = OkHttpClient().newCall(Request.Builder().url(app.welcome.pairing!!.address!!).build()).execute().use { it.body.string() }
+        assertTrue("https://real-debrid.com/account" in page && "Konto bei Real-Debrid öffnen" in page && "WebDAV-Passwort" in page)
+        press(BACK)
+        until("wieder in den Einstellungen") { app.welcome.pairing == null && focused == "Debrid, an" }
+        assertEquals(Screen.OwnSetup, app.place.screen)
         shot("55-debrid-formular")
 
         connect(fake.library.debrid)
@@ -471,11 +496,11 @@ class DebridScreenTest : UiBase() {
         show()
         until("Bereich") { focused != "(kein Fokus)" }
         press(LEFT)
-        until("Menue") { focused == "Real-Debrid" }
+        until("Menue") { focused == "Debrid" }
         settle()
         shot("58-volles-menue")
         val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
-        for (name in listOf("Start", "Eigene Medien", "Real-Debrid", "Einstellungen")) {
+        for (name in listOf("Start", "Eigene Medien", "Debrid", "Einstellungen")) {
             val b = rule.onNodeWithContentDescription(name).fetchSemanticsNode().let { it.positionInRoot.y to it.size.height }
             assertTrue("$name bei ${b.first}", b.first >= 0 && b.first + b.second <= screen.height)
         }
