@@ -1,7 +1,9 @@
 //! Schnellsuche, Hinweise am unteren Rand und die Uebersicht der Tasten.
 
-use crate::app::{App, Place, plain};
-use crate::library::Title;
+use crate::app::{App, Place};
+use crate::connect::{Dialog, Page};
+use crate::cloud::Service;
+use crate::library::{Title, plain};
 use crate::theme::*;
 use eframe::egui::{self, Align2, Context, CursorIcon, Id, Key, Modifiers, Order, Rect, Sense, TextEdit, Ui, pos2, vec2};
 use std::sync::Arc;
@@ -10,6 +12,7 @@ use std::sync::Arc;
 enum Do {
     Go(Place),
     Folder,
+    Source,
     Video,
     Help,
 }
@@ -26,10 +29,11 @@ impl App {
         let (up, down, enter, esc) = (key(Key::ArrowUp), key(Key::ArrowDown), ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)), key(Key::Escape));
         let look = ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Enter));
         let empty = p.query.trim().is_empty();
-        let mut hits: Vec<Hit> = if empty { self.going() } else { self.find(&p.query) }.into_iter().take(if empty { 4 } else { 7 }).map(Hit::Title).collect();
+        if !empty && (p.found.0 != p.query || p.found.1 != self.rev) { p.found = (p.query.clone(), self.rev, self.find(&p.query)) }
+        let mut hits: Vec<Hit> = if empty { self.going() } else { p.found.2.clone() }.into_iter().take(if empty { 4 } else { 7 }).map(Hit::Title).collect();
         let q = plain(&p.query);
-        for (ic, name, keys, what) in [(Icon::Movies, "Filme", "Strg+2", Do::Go(Place::Movies)), (Icon::Series, "Serien", "Strg+3", Do::Go(Place::Series)), (Icon::Heart, "Favoriten", "Strg+4", Do::Go(Place::Favorites)), (Icon::Folder, "Ordner hinzufügen", "Strg+Umschalt+O", Do::Folder), (Icon::Play, "Video öffnen", "Strg+O", Do::Video), (Icon::Keys, "Tasten anzeigen", "F1", Do::Help)] {
-            if if empty { matches!(what, Do::Folder | Do::Video | Do::Help) } else { plain(name).split(' ').any(|w| w.starts_with(&q)) } { hits.push(Hit::Do(ic, name, keys, what)) }
+        for (ic, name, keys, what) in [(Icon::Movies, "Filme", "Strg+2", Do::Go(Place::Movies)), (Icon::Series, "Serien", "Strg+3", Do::Go(Place::Series)), (Icon::Heart, "Favoriten", "Strg+5", Do::Go(Place::Favorites)), (Icon::Cloud, "Quelle hinzufügen", "", Do::Source), (Icon::Folder, "Ordner hinzufügen", "Strg+Umschalt+O", Do::Folder), (Icon::Play, "Video öffnen", "Strg+O", Do::Video), (Icon::Keys, "Tasten anzeigen", "F1", Do::Help)] {
+            if if empty { matches!(what, Do::Source | Do::Video | Do::Help) } else { plain(name).split(' ').any(|w| w.starts_with(&q)) } { hits.push(Hit::Do(ic, name, keys, what)) }
         }
         let last = hits.len().saturating_sub(1);
         p.at = if down { if p.at >= last { 0 } else { p.at + 1 } } else if up { if p.at == 0 { last } else { p.at - 1 } } else { p.at.min(last) };
@@ -70,10 +74,10 @@ impl App {
                 match hit {
                     Hit::Title(t) => {
                         let pic = Rect::from_min_size(row.min + vec2(9.0, 8.0), vec2(75.0, 42.0));
-                        self.paint(ui, &t.wide, pic, 6.0);
+                        if t.live() { self.logo(ui, t, pic) } else { self.paint_title(ui, t, true, pic, 6.0) }
                         let tx = pic.right() + 14.0;
                         text(ui.painter(), pos2(tx, row.center().y - 9.0), Align2::LEFT_CENTER, &t.name, 14.5, Medium, PAPER, w - 260.0);
-                        text(ui.painter(), pos2(tx, row.center().y + 10.0), Align2::LEFT_CENTER, &self.store.note(t), 12.5, Regular, DIM, w - 260.0);
+                        text(ui.painter(), pos2(tx, row.center().y + 10.0), Align2::LEFT_CENTER, &if t.live() { "Live-Sender".into() } else { self.store.note(t) }, 12.5, Regular, DIM, w - 260.0);
                         if on { text(ui.painter(), row.right_center() - vec2(14.0, 0.0), Align2::RIGHT_CENTER, "Enter spielt ab", 12.0, Regular, DIM, 120.0); }
                     }
                     Hit::Do(ic, name, keys, _) => {
@@ -90,9 +94,9 @@ impl App {
             return;
         }
         match hits.into_iter().nth(at) {
-            Some(Hit::Title(t)) if look => { self.go(if t.series() { Place::Series } else { Place::Movies }); self.choose(&t.key, Modifiers::NONE); self.follow = true }
+            Some(Hit::Title(t)) if look => { self.go(if t.live() { Place::Live } else if t.series() { Place::Series } else { Place::Movies }); self.choose(&t.key, Modifiers::NONE); self.follow = true }
             Some(Hit::Title(t)) => self.play(&t.key, false, ctx),
-            Some(Hit::Do(_, _, _, what)) => match what { Do::Go(p) => self.go(p), Do::Folder => self.ask_folder(ctx), Do::Video => self.ask_video(ctx), Do::Help => self.help = true },
+            Some(Hit::Do(_, _, _, what)) => match what { Do::Go(p) => self.go(p), Do::Folder => self.ask_folder(ctx), Do::Source => self.dialog = Some(Dialog::new(Page::Service(Service::RealDebrid))), Do::Video => self.ask_video(ctx), Do::Help => self.help = true },
             None => {}
         }
     }
@@ -122,8 +126,8 @@ impl App {
         if !self.help {
             return;
         }
-        const LEFT: [(&str, &str); 10] = [("Lostippen, Strg+K", "Suchen"), ("Klick", "Details zeigen"), ("Doppelklick, Enter", "Abspielen"), ("Strg oder Umschalt+Klick", "Mehrere wählen"), ("Strg+A", "Alles wählen"), ("Strg+G", "Gesehen"), ("Strg+D", "Favorit"), ("Strg+Z", "Rückgängig"), ("Strg+Mausrad", "Größe der Bilder"), ("Strg+1 bis 4", "Bereiche")];
-        const RIGHT: [(&str, &str); 10] = [("Leertaste", "Pause"), ("Links, Rechts", "10 Sekunden"), ("Umschalt+Links, Rechts", "1 Minute"), ("Hoch, Runter, Mausrad", "Lautstärke"), ("M", "Ton aus"), ("F, Doppelklick", "Vollbild"), ("Strg+P", "Kleines Fenster vorn"), ("N", "Nächste Folge"), ("Punkt, Komma", "Bild für Bild"), ("Plus, Minus", "Tempo")];
+        const LEFT: [(&str, &str); 10] = [("Lostippen, Strg+K", "Suchen"), ("Klick", "Details zeigen"), ("Doppelklick, Enter", "Abspielen"), ("Strg oder Umschalt+Klick", "Mehrere wählen"), ("Strg+A", "Alles wählen"), ("Strg+G", "Gesehen"), ("Strg+D", "Favorit"), ("Strg+Z", "Rückgängig"), ("Strg+Mausrad", "Größe der Bilder"), ("Strg+1 bis 5", "Bereiche")];
+        const RIGHT: [(&str, &str); 10] = [("Leertaste", "Pause"), ("Links, Rechts", "10 Sekunden"), ("Umschalt+Links, Rechts", "1 Minute"), ("Hoch, Runter, Mausrad", "Lautstärke"), ("M", "Ton aus"), ("F, Doppelklick", "Vollbild"), ("Strg+P", "Kleines Fenster vorn"), ("N, P", "Nächste, vorige Folge"), ("Punkt, Komma", "Bild für Bild"), ("Plus, Minus", "Tempo")];
         let two = all.width() > 820.0;
         let (w, h) = (if two { 780.0 } else { 400.0 }, if two { 420.0 } else { 440.0 });
         let rect = Rect::from_center_size(all.center(), vec2(w, h).min(all.size() - vec2(20.0, 20.0)));

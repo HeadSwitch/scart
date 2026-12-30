@@ -73,6 +73,11 @@ fn inhibit() -> Option<zbus::blocking::Connection> {
     Some(c)
 }
 
+/// Oeffnet eine Seite im Browser.
+pub fn browse(url: &str) {
+    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+}
+
 /// Zeigt eine Datei im Dateimanager.
 pub fn reveal(path: &Path) {
     let dir = if path.is_dir() { path } else { path.parent().unwrap_or(path) };

@@ -105,7 +105,7 @@ fn text(s: &str) -> CString {
 }
 
 /// Fuer mpv zaehlt ein Pfad, der mit "-" beginnt oder "://" enthaelt, sonst als etwas anderes.
-fn place(p: &Path) -> String {
+pub fn place(p: &Path) -> String {
     std::path::absolute(p).unwrap_or_else(|_| p.into()).to_string_lossy().into_owned()
 }
 
@@ -124,6 +124,10 @@ pub struct Status {
     pub volume: f64,
     pub muted: bool,
     pub ended: bool,
+    /// Liess sich nicht oeffnen, oder die Verbindung ist weg.
+    pub failed: bool,
+    /// Das Bild gehoert schon zum neuen Video und nicht mehr zum vorigen.
+    pub shown: bool,
     pub speed: f64,
     pub loading: bool,
     pub audio: Vec<Track>,
@@ -147,6 +151,8 @@ pub struct Mpv {
     aimed: Option<(f64, Instant)>,
     tracks_at: Option<Instant>,
     lifted: bool,
+    broken: bool,
+    started: bool,
     _wake: Box<egui::Context>,
 }
 
@@ -166,7 +172,12 @@ impl Mpv {
     pub fn new(ctx: &egui::Context, gl: &glow::Context, loader: Loader) -> Option<Self> {
         let api = Api::load()?;
         let audio = std::env::var("SCART_AO").unwrap_or_default();
-        let mut options = vec![("vo", "libmpv"), ("hwdec", "auto-copy-safe"), ("keep-open", "yes"), ("osc", "no"), ("input-default-bindings", "no"), ("terminal", "no"), ("sub-auto", "fuzzy"), ("sub-font-size", "44"), ("audio-client-name", "Scart")];
+        let mut options = vec![("vo", "libmpv"), ("hwdec", "auto-copy-safe"), ("ytdl", "no"), ("load-scripts", "no"), ("user-agent", "Scart"), ("alang", "de,deu,ger"),
+            // Puffer fuers Netz, klein genug, um den Speicher nicht zu fuellen.
+            ("demuxer-max-bytes", "96MiB"), ("demuxer-max-back-bytes", "24MiB"), ("network-timeout", "20"), ("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5"),
+            // mpv prueft Zertifikate sonst nicht, und hier gehen Zugangsdaten durch.
+            ("tls-verify", "yes"), ("keep-open", "yes"), ("osc", "no"), ("input-default-bindings", "no"), ("terminal", "no"), ("sub-auto", "fuzzy"), ("sub-font-size", "44"), ("audio-client-name", "Scart")];
+        if let Some(ca) = ["/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/ca-bundle.pem", "/etc/ssl/cert.pem"].iter().find(|p| Path::new(p).exists()) { options.push(("tls-ca-file", ca)) }
         if !audio.is_empty() { options.push(("ao", &audio)) }
         // SAFETY: Fragt nur einen Namen ab.
         let card = unsafe { gl.get_parameter_string(glow::RENDERER) }.to_lowercase();
@@ -193,7 +204,7 @@ impl Mpv {
             unsafe { (api.destroy)(h) };
             return None;
         }
-        Some(Mpv { api, h, render, screen: None, status: Status { volume: 100.0, speed: 1.0, ..Default::default() }, aimed: None, tracks_at: None, lifted: false, _wake: wake_ctx })
+        Some(Mpv { api, h, render, screen: None, status: Status { volume: 100.0, speed: 1.0, ..Default::default() }, aimed: None, tracks_at: None, lifted: false, broken: false, started: false, _wake: wake_ctx })
     }
 
     /// Malt das aktuelle Bild in der gewuenschten Groesse und gibt die Textur dazu.
@@ -257,7 +268,19 @@ impl Mpv {
     /// Holt den Stand, einmal je Bild der Oberflaeche.
     pub fn read(&mut self) {
         // SAFETY: Ereignisse nur abholen, sonst laeuft ihre Schlange voll.
-        unsafe { while (*(self.api.wait)(self.h, 0.0)).id != 0 {} }
+        unsafe {
+            loop {
+                let e = &*(self.api.wait)(self.h, 0.0);
+                match e.id {
+                    0 => break,
+                    // Ende der Datei, der Grund steht als erste Zahl in den Daten. 4 heisst Fehler.
+                    7 if !e.data.is_null() && *(e.data as *const c_int) == 4 => self.broken = true,
+                    8 => self.broken = false,
+                    21 => self.started = true,
+                    _ => {}
+                }
+            }
+        }
         let at = self.number("time-pos").unwrap_or(0.0);
         if self.aimed.is_some_and(|(to, since)| (at - to).abs() < 1.5 || since.elapsed() > Duration::from_secs(2)) { self.aimed = None }
         let tracks = self.tracks_at.is_none_or(|t| t.elapsed() > Duration::from_millis(700));
@@ -265,7 +288,7 @@ impl Mpv {
         let (audio, texts) = if tracks { (self.tracks("audio"), self.tracks("sub")) } else { (self.status.audio.clone(), self.status.texts.clone()) };
         self.status = Status {
             position: self.aimed.map_or(at, |a| a.0), duration: self.number("duration").unwrap_or(0.0), paused: yes("pause"), volume: self.number("volume").unwrap_or(100.0), muted: yes("mute"),
-            ended: yes("eof-reached"), speed: self.number("speed").unwrap_or(1.0), loading: yes("paused-for-cache") || yes("seeking"),
+            ended: yes("eof-reached"), failed: self.broken, shown: self.started, speed: self.number("speed").unwrap_or(1.0), loading: yes("paused-for-cache") || yes("seeking"),
             audio, texts,
         };
         if tracks { self.tracks_at = Some(Instant::now()) }
@@ -285,11 +308,13 @@ impl Mpv {
         unsafe { (self.api.set)(self.h, text(name).as_ptr(), text(value).as_ptr()) };
     }
 
-    pub fn play(&mut self, path: &Path, from: f64) {
+    pub fn play(&mut self, address: &str, from: f64) {
+        self.broken = false;
+        self.started = false;
         self.set("start", &format!("{from:.1}"));
         self.set("pause", "no");
         self.set("speed", "1");
-        self.api.command(self.h, &["loadfile", &place(path)]);
+        self.api.command(self.h, &["loadfile", address]);
         self.aimed = None;
         self.tracks_at = None;
         self.status = Status { volume: self.status.volume, speed: 1.0, ..Default::default() };
@@ -356,6 +381,7 @@ impl Mpv {
     }
 
     pub fn stop(&mut self) {
+        self.started = false;
         self.api.command(self.h, &["stop"]);
         self.status = Status { volume: self.status.volume, speed: 1.0, ..Default::default() };
     }

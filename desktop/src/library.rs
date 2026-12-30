@@ -1,5 +1,6 @@
 //! Was es zu sehen gibt und was man davon schon gesehen hat.
 
+use crate::cloud::{Account, Found};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -8,45 +9,114 @@ use std::sync::LazyLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Woher ein Bild kommt.
-#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub enum Pic {
+    /// Es gibt keins, dann steht der Name da.
+    None,
     /// Gemaltes Beispielbild, steckt im Programm.
     Demo(String),
     /// Bilddatei neben dem Video.
     File(PathBuf),
     /// Standbild aus dem Video selbst.
     Still(PathBuf),
+    Web(String),
 }
 
-#[derive(Clone, Debug)]
+/// Was sich abspielen laesst. Zugangsdaten stehen hier nie, sie kommen erst beim Abspielen dazu.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub enum Media {
+    File(PathBuf),
+    /// Datei in einem Speicher mit WebDAV.
+    Web { account: String, url: String },
+    /// Film, Folge oder Sender einer Xtream-Quelle.
+    Stream { account: String, kind: Kind, id: u64, ext: String },
+}
+
+impl Media {
+    pub fn file(&self) -> Option<&Path> {
+        if let Media::File(p) = self { Some(p) } else { None }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+pub enum Kind {
+    Movie,
+    Series,
+    Live,
+}
+
+/// Wo ein Titel zu Hause ist.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub enum Home {
+    Demo,
+    Folder(PathBuf),
+    /// Kennung des Zugangs, siehe [Account].
+    Cloud(String),
+}
+
+/// Derselbe Film in einer bestimmten Fassung, etwa "4K, Deutsch".
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Version {
+    pub label: String,
+    pub rank: u8,
+    pub media: Media,
+    pub size: u64,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Episode {
     pub key: String,
     pub season: u32,
     pub number: u32,
     pub name: String,
-    pub path: Option<PathBuf>,
+    /// null beim Beispiel, dort laeuft immer derselbe kleine Film.
+    pub media: Option<Media>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Title {
     pub key: String,
+    pub kind: Kind,
     pub name: String,
     pub year: Option<i32>,
     pub genre: String,
+    /// So sortiert die Quelle selbst, zum Beispiel "Horror" oder "Sport".
+    pub category: String,
     pub minutes: u32,
     pub plot: String,
     pub wide: Pic,
     pub poster: Option<Pic>,
     pub episodes: Vec<Episode>,
-    /// null beim Beispiel, dort laeuft immer derselbe kleine Film.
-    pub path: Option<PathBuf>,
-    pub folder: Option<PathBuf>,
-    pub added: u64,
+    /// Leer bei Serien und Beispielen, sonst die beste zuerst.
+    pub versions: Vec<Version>,
+    pub home: Home,
+    pub added: i64,
+    /// Nummer bei der Quelle.
+    pub id: u64,
+    /// Sender: so viele Tage zurueck laesst sich nachholen.
+    pub archive: u32,
 }
 
 impl Title {
+    pub fn new(key: String, kind: Kind, name: String, home: Home) -> Self {
+        Title { key, kind, name, year: None, genre: String::new(), category: String::new(), minutes: 0, plot: String::new(), wide: Pic::None, poster: None, episodes: vec![], versions: vec![], home, added: 0, id: 0, archive: 0 }
+    }
+
     pub fn series(&self) -> bool {
-        !self.episodes.is_empty()
+        self.kind == Kind::Series
+    }
+
+    pub fn live(&self) -> bool {
+        self.kind == Kind::Live
+    }
+
+    /// Das breite Bild, zur Not das Poster.
+    pub fn wide(&self) -> &Pic {
+        if self.wide == Pic::None { self.poster.as_ref().unwrap_or(&Pic::None) } else { &self.wide }
+    }
+
+    pub fn poster(&self) -> &Pic {
+        self.poster.as_ref().unwrap_or(&self.wide)
     }
 
     pub fn seasons(&self) -> Vec<u32> {
@@ -57,10 +127,14 @@ impl Title {
 
     pub fn length(&self) -> String {
         if self.series() {
-            let n = self.seasons().len();
-            return if n == 1 { "1 Staffel".into() } else { format!("{n} Staffeln") };
+            return match self.seasons().len() { 0 => String::new(), 1 => "1 Staffel".into(), n => format!("{n} Staffeln") };
         }
         if self.minutes == 0 { String::new() } else { minutes(self.minutes) }
+    }
+
+    /// Datei auf diesem Rechner, falls es eine ist.
+    pub fn file(&self) -> Option<&Path> {
+        self.versions.first().map(|v| &v.media).or(self.episodes.first().and_then(|e| e.media.as_ref())).and_then(Media::file)
     }
 }
 
@@ -68,11 +142,14 @@ pub fn minutes(m: u32) -> String {
     if m >= 60 { format!("{} Std. {} Min.", m / 60, m % 60) } else { format!("{m} Min.") }
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize, Debug)]
+#[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Progress {
     pub position: f64,
     pub duration: f64,
     pub at: u64,
+    /// Bei einer Folge die Serie, zu der sie gehoert.
+    #[serde(default)]
+    pub title: Option<String>,
 }
 
 impl Progress {
@@ -86,6 +163,9 @@ impl Progress {
 #[serde(default)]
 pub struct Store {
     pub folders: Vec<PathBuf>,
+    pub accounts: Vec<Account>,
+    /// Gewaehlte Fassung je Film.
+    pub choice: HashMap<String, String>,
     pub progress: HashMap<String, Progress>,
     pub seen: HashSet<String>,
     pub favorites: HashSet<String>,
@@ -94,15 +174,20 @@ pub struct Store {
     pub list: bool,
     pub window: [f32; 2],
     pub examples: bool,
+    /// Ob Bilder von TMDB kommen. Der Schluessel liegt im Schluesselbund.
+    pub tmdb: bool,
 }
 
 impl Default for Store {
     fn default() -> Self {
         let now = now();
-        let some = |f: f64, minutes: f64, ago: u64| Progress { position: f * minutes * 60.0, duration: minutes * 60.0, at: now - ago };
+        let some = |f: f64, minutes: f64, ago: u64| Progress { position: f * minutes * 60.0, duration: minutes * 60.0, at: now - ago, title: None };
+        let part = Progress { title: Some("s1".into()), ..some(0.62, 40.0, 60) };
         Store {
             folders: vec![],
-            progress: [("m1", some(0.35, 153.0, 0)), ("s1-1-3", some(0.62, 40.0, 60)), ("m2", some(0.23, 94.0, 120)), ("m8", some(0.51, 165.0, 180))].map(|(k, p)| (k.to_owned(), p)).into(),
+            accounts: vec![],
+            choice: HashMap::new(),
+            progress: [("m1", some(0.35, 153.0, 0)), ("s1-1-3", part), ("m2", some(0.23, 94.0, 120)), ("m8", some(0.51, 165.0, 180))].map(|(k, p)| (k.to_owned(), p)).into(),
             seen: ["s1-1-1", "s1-1-2", "m5"].map(String::from).into(),
             favorites: ["m6", "s2"].map(String::from).into(),
             volume: 100.0,
@@ -110,6 +195,7 @@ impl Default for Store {
             list: false,
             window: [1320.0, 860.0],
             examples: true,
+            tmdb: false,
         }
     }
 }
@@ -122,29 +208,31 @@ fn base(var: &str, fallback: &str) -> PathBuf {
     std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(fallback)).join("scart")
 }
 
+pub fn config() -> PathBuf {
+    base("XDG_CONFIG_HOME", ".config")
+}
+
 pub fn cache() -> PathBuf {
     base("XDG_CACHE_HOME", ".cache")
 }
 
 impl Store {
     fn file() -> PathBuf {
-        base("XDG_CONFIG_HOME", ".config").join("stand.json")
+        config().join("stand.json")
     }
 
     pub fn load() -> Self {
         std::fs::read_to_string(Self::file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
     }
 
-    /// Erst daneben schreiben, dann tauschen: Ein Absturz mittendrin soll den Verlauf nicht kosten.
+    /// Ein Absturz mittendrin soll den Verlauf nicht kosten, deshalb erst daneben schreiben.
     pub fn save(&self) {
-        let file = Self::file();
-        let _ = file.parent().map(std::fs::create_dir_all);
-        let next = file.with_extension("neu");
-        if let Ok(text) = serde_json::to_string_pretty(self)
-            && std::fs::write(&next, text).is_ok()
-        {
-            let _ = std::fs::rename(next, file);
-        }
+        if let Ok(text) = serde_json::to_string_pretty(self) { crate::secret::write_private(&Self::file(), &text); }
+    }
+
+    /// Welche Fassung laeuft: die zuletzt gewaehlte, sonst die beste.
+    pub fn version<'a>(&self, t: &'a Title) -> Option<&'a Version> {
+        self.choice.get(&t.key).and_then(|c| t.versions.iter().find(|v| v.label == *c)).or(t.versions.first())
     }
 
     /// Angefangen und noch nicht zu Ende.
@@ -164,7 +252,7 @@ impl Store {
     }
 
     pub fn done(&self, t: &Title) -> bool {
-        if t.series() { t.episodes.iter().all(|e| self.seen.contains(&e.key)) } else { self.seen.contains(&t.key) }
+        if t.series() { !t.episodes.is_empty() && t.episodes.iter().all(|e| self.seen.contains(&e.key)) } else { self.seen.contains(&t.key) }
     }
 
     pub fn mark(&mut self, key: &str, on: bool) {
@@ -178,7 +266,7 @@ impl Store {
 
     pub fn note(&self, t: &Title) -> String {
         if t.series() {
-            return self.current(t).map_or(String::new(), |e| format!("Staffel {}, Folge {}", e.season, e.number));
+            return self.current(t).map_or(t.year.map_or(String::new(), |y| y.to_string()), |e| format!("Staffel {}, Folge {}", e.season, e.number));
         }
         match self.open(&t.key) {
             Some(p) => format!("Noch {}", minutes((((p.duration - p.position) / 60.0) as u32).max(1))),
@@ -186,7 +274,7 @@ impl Store {
         }
     }
 
-    pub fn remember(&mut self, key: &str, position: f64, duration: f64) {
+    pub fn remember(&mut self, key: &str, title: Option<&str>, position: f64, duration: f64) {
         if duration <= 0.0 {
             return;
         }
@@ -195,7 +283,7 @@ impl Store {
             self.mark(key, true);
         } else if position > 5.0 {
             self.seen.remove(key);
-            self.progress.insert(key.to_owned(), Progress { position, duration, at: now() });
+            self.progress.insert(key.to_owned(), Progress { position, duration, at: now(), title: title.map(str::to_owned) });
         }
     }
 }
@@ -222,13 +310,13 @@ struct DemoTitle {
 /// Beispiele aus der Stummfilmzeit, solange noch kein eigener Ordner da ist.
 pub fn examples() -> Vec<Title> {
     let demo: Demo = serde_json::from_str(include_str!("../assets/demo.json")).expect("Beispiele");
-    let count = demo.titles.len() as u64;
+    let count = demo.titles.len();
     demo.titles.into_iter().enumerate().map(|(i, t)| Title {
         episodes: (1..=t.seasons).flat_map(|s| demo.episodes.iter().enumerate().map(move |(n, e)| (s, n as u32 + 1, e))).map(|(season, number, (name, _))| Episode {
-            key: format!("{}-{season}-{number}", t.key), season, number, name: if season == 1 { name.clone() } else { String::new() }, path: None,
+            key: format!("{}-{season}-{number}", t.key), season, number, name: if season == 1 { name.clone() } else { String::new() }, media: None,
         }).collect(),
-        key: t.key, name: t.name, year: Some(t.year), genre: t.genre, minutes: t.minutes, plot: t.plot, wide: Pic::Demo(t.wide), poster: Some(Pic::Demo(t.poster)), path: None, folder: None,
-        added: count - i as u64,
+        year: Some(t.year), genre: t.genre, minutes: t.minutes, plot: t.plot, wide: Pic::Demo(t.wide), poster: Some(Pic::Demo(t.poster)), added: (count - i) as i64,
+        ..Title::new(t.key, if t.seasons > 0 { Kind::Series } else { Kind::Movie }, t.name, Home::Demo)
     }).collect()
 }
 
@@ -260,10 +348,15 @@ static SEASON: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(?:season|st
 static SEASON_IN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i) (?:season|staffel|s) ?\d{1,2}(?: .*)?$").unwrap());
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(?:(?:episode|folge|ep?) ?)?(\d{1,3})(?: |$)").unwrap());
 static TECH: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^(?:(?:480|576|720|1080|2160)[pi]|uhd|bluray|blu-ray|bdrip|brrip|remux|web-?dl|web-?rip|hdtv|hdrip|dvd(?:rip)?|[xh]26[45]|hevc|avc|av1|xvid|divx|aac.*|e?ac3|ddp?\d*|dts.*|truehd|atmos|hdr.*|10bit|proper|repack)$").unwrap()
+    Regex::new(r"(?i)^(?:(?:480|576|720|1080|2160)[pi]|uhd|bluray|blu-ray|bdrip|brrip|bdremux|remux|web-?dl|web-?rip|hdtv|hdrip|dvd(?:rip|r|5|9)?|[xh]26[45]|hevc|avc|av1|xvid|divx|aac\d*|e?ac3d?|ddp?\d*|dts(?:hd)?|truehd|atmos|hdr(?:10)?\+?|10bit|proper|repack|hdcam)$").unwrap()
 });
-const SOFT: [&str; 14] = ["german", "english", "multi", "dl", "dual", "web", "4k", "dubbed", "subbed", "complete", "extended", "uncut", "internal", "nf"];
-static EXTRA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:^|[ ._-])(?:sample|trailer|featurettes?|extras?|bonus)(?:$|[ ._-])").unwrap());
+const SOFT: [&str; 18] = ["german", "english", "multi", "dl", "dual", "web", "4k", "dubbed", "subbed", "complete", "extended", "uncut", "unrated", "internal", "h", "nf", "amzn", "dsnp"];
+/// Beiwerk wie Trailer und Proben.
+pub fn is_extra(p: &Path) -> bool {
+    p.file_stem().is_some_and(|s| EXTRA.is_match(&s.to_string_lossy()))
+}
+
+static EXTRA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:^|[ ._-])(?:sample|trailer|featurettes?|extras?|bonus|behind the scenes)(?:$|[ ._-])").unwrap());
 
 fn spaced(s: &str) -> String {
     let t = s.replace('_', " ");
@@ -325,7 +418,7 @@ fn walk(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
     for e in all.flatten() {
         let p = e.path();
         let name = e.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') || EXTRA.is_match(p.file_stem().map_or("".into(), |s| s.to_string_lossy()).as_ref()) {
+        if name.starts_with('.') || is_extra(&p) {
             continue;
         }
         if p.is_dir() {
@@ -343,40 +436,134 @@ fn poster(video: &Path) -> Option<Pic> {
     [format!("{own}-poster"), own, "poster".into(), "folder".into(), "cover".into()].iter().flat_map(|n| ["jpg", "jpeg", "png"].map(|e| dir.join(format!("{n}.{e}")))).find(|p| p.is_file()).map(Pic::File)
 }
 
+/// Fassung aus dem Dateinamen: "4K, HDR, Deutsch" samt Rang, kleiner ist besser. Der Titel selbst zaehlt nicht mit.
+fn version(path: &str, size: u64) -> (String, u8) {
+    let of = |text: &str| {
+        let t = spaced(text);
+        let w: Vec<&str> = t.split(' ').collect();
+        w[cut(&w, 1)..].iter().flat_map(|w| w.split('-')).map(|w| w.trim_matches(['(', ')', '[', ']']).to_lowercase()).collect::<Vec<_>>()
+    };
+    let mut parts = path.rsplit('/');
+    let file = parts.next().unwrap_or(path);
+    let mut words = of(file.rsplit_once('.').map_or(file, |f| f.0));
+    if words.is_empty() { words = parts.next().map(of).unwrap_or_default() }
+    marks(&words, size)
+}
+
+/// Dasselbe aus einzelnen Woertern in Kleinbuchstaben.
+pub fn marks(words: &[String], size: u64) -> (String, u8) {
+    let has = |all: &[&str]| words.iter().any(|w| all.contains(&w.as_str()));
+    let (quality, rank) = if has(&["cam", "hdcam", "hdts"]) { ("Kinomitschnitt", 6) } else if has(&["2160p", "4k", "uhd", "8k"]) { ("4K", 0) } else if has(&["1080p", "1080i", "fhd"]) { ("1080p", 1) }
+        else if has(&["720p", "hd"]) { ("720p", 3) } else if has(&["480p", "576p", "sd", "dvdrip"]) { ("SD", 4) } else { ("", 2) };
+    let hdr = if has(&["hdr", "hdr10", "hdr10+", "dv"]) { "HDR" } else { "" };
+    let (language, other) = if has(&["german", "deutsch", "de", "ger", "at", "ch"]) { ("Deutsch", 0) } else if has(&["multi", "dual", "dl"]) { ("Mehrsprachig", 0) }
+        else if has(&["english", "en", "eng", "us", "uk"]) { ("Englisch", 1) } else if has(&["fr"]) { ("Französisch", 1) } else if has(&["it"]) { ("Italienisch", 1) } else if has(&["es"]) { ("Spanisch", 1) }
+        else if has(&["tr"]) { ("Türkisch", 1) } else if has(&["pl"]) { ("Polnisch", 1) } else if has(&["ru"]) { ("Russisch", 1) } else { ("", 0) };
+    let label = [quality, hdr, language].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
+    (if label.is_empty() { if size > 0 { bytes(size) } else { "Original".into() } } else { label }, rank + other * 10)
+}
+
+pub fn bytes(n: u64) -> String {
+    if n >= 1_000_000_000 { format!("{:.1} GB", n as f64 / 1e9).replace('.', ",") } else { format!("{} MB", (n / 1_000_000).max(1)) }
+}
+
+/// Sortiert die Fassungen und macht gleiche Beschriftungen unterscheidbar.
+pub fn tidy(versions: &mut [Version]) {
+    versions.sort_by_key(|v| (v.rank, std::cmp::Reverse(v.size)));
+    let all: Vec<String> = versions.iter().map(|v| v.label.clone()).collect();
+    for (i, v) in versions.iter_mut().enumerate() {
+        if all.iter().filter(|l| **l == v.label).count() > 1 {
+            let nth = all[..=i].iter().filter(|l| **l == v.label).count();
+            v.label = if v.size > 0 { format!("{}, {}", v.label, bytes(v.size)) } else { format!("{} ({nth})", v.label) };
+        }
+    }
+}
+
 /// Liest einen Ordner mit Videos und macht daraus Filme und Serien.
 pub fn scan(folder: &Path) -> Vec<Title> {
     let mut files = vec![];
     walk(folder, 0, &mut files);
     files.sort();
-    let mut out = vec![];
+    let above = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let found = files.into_iter().map(|path| {
+        let meta = path.metadata().ok();
+        let modified = meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+        // Mit dem Namen des Ordners davor: Wer direkt "Dark" waehlt, hat den Namen der Serie nur dort.
+        Found { path: format!("{above}/{}", path.strip_prefix(folder).unwrap_or(&path).to_string_lossy()), size: meta.map_or(0, |m| m.len()), modified, media: Media::File(path) }
+    }).collect();
+    arrange(found, &Home::Folder(folder.into()))
+}
+
+/// Teilt Dateien in Filme und Serien. Der Schluessel haengt nur an Pfad oder Name, damit der Verlauf ein Auffrischen uebersteht.
+pub fn arrange(files: Vec<Found>, home: &Home) -> Vec<Title> {
+    let mut films: Vec<Title> = vec![];
+    let mut twins: HashMap<(String, i32), usize> = HashMap::new();
     let mut shows: BTreeMap<String, Title> = BTreeMap::new();
-    for path in files {
-        let n = parse(path.strip_prefix(folder).unwrap_or(&path));
-        // Liegt die Serie direkt im gewaehlten Ordner, steht ihr Name nur dort.
-        let n = if n.part.is_some() && n.name.is_empty() { parse(&path) } else { n };
-        let added = path.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
-        let key = path.to_string_lossy().into_owned();
+    let mut sizes: HashMap<String, u64> = HashMap::new();
+    for f in files {
+        let n = parse(Path::new(&f.path));
+        let folded = fold(&n.name);
+        let local = f.media.file().map(Path::to_owned);
+        let still = local.clone().map_or(Pic::None, Pic::Still);
+        let picture = local.as_deref().and_then(poster);
         let Some((season, number)) = n.part else {
-            out.push(Title {
-                key, name: n.name, year: n.year, genre: String::new(), minutes: 0, plot: String::new(), wide: Pic::Still(path.clone()), poster: poster(&path), episodes: vec![],
-                path: Some(path), folder: Some(folder.into()), added,
-            });
+            let (label, rank) = version(&f.path, f.size);
+            let v = Version { label, rank, media: f.media, size: f.size };
+            // Kopien nur mit Jahr zusammenlegen: "clip.mp4" gibt es oft.
+            if let Some(&i) = n.year.and_then(|y| twins.get(&(folded.clone(), y))) {
+                films[i].versions.push(v);
+                films[i].added = films[i].added.max(f.modified as i64);
+                if films[i].poster.is_none() { films[i].poster = picture }
+                continue;
+            }
+            let key = match (&local, home) {
+                (Some(p), _) => p.to_string_lossy().into_owned(),
+                (None, Home::Cloud(id)) => n.year.map_or_else(|| format!("{id}|{}", f.path), |y| format!("{id}|{folded}|{y}")),
+                _ => f.path.clone(),
+            };
+            if let Some(y) = n.year { twins.insert((folded, y), films.len()); }
+            films.push(Title { year: n.year, wide: still, poster: picture, versions: vec![v], added: f.modified as i64, ..Title::new(key, Kind::Movie, n.name, home.clone()) });
             continue;
         };
-        let show = shows.entry(n.name.to_lowercase()).or_insert_with(|| Title {
-            key: format!("{}#{}", folder.display(), n.name.to_lowercase()), name: n.name.clone(), year: n.year, genre: String::new(), minutes: 0, plot: String::new(),
-            wide: Pic::Still(path.clone()), poster: poster(&path).filter(|p| !matches!(p, Pic::File(f) if f.file_stem() == path.file_stem())), episodes: vec![], path: None, folder: Some(folder.into()), added: 0,
+        let place = match home { Home::Folder(p) => format!("{}#{}", p.display(), n.name.to_lowercase()), Home::Cloud(id) => format!("{id}#{folded}"), Home::Demo => folded.clone() };
+        let show = shows.entry(if folded.is_empty() { n.name.to_lowercase() } else { folded }).or_insert_with(|| Title {
+            wide: still, poster: picture.filter(|p| !matches!(p, Pic::File(f) if local.as_ref().is_some_and(|l| f.file_stem() == l.file_stem()))), ..Title::new(place, Kind::Series, n.name.clone(), home.clone())
         });
-        show.added = show.added.max(added);
+        show.added = show.added.max(f.modified as i64);
+        show.year = show.year.or(n.year);
         // "dark" und "Dark": der schoener geschriebene Name gewinnt.
         if n.name.chars().filter(|c| c.is_uppercase()).count() > show.name.chars().filter(|c| c.is_uppercase()).count() { show.name = n.name }
-        if !show.episodes.iter().any(|e| (e.season, e.number) == (season, number)) {
-            show.episodes.push(Episode { key, season, number, name: n.episode, path: Some(path) });
+        let key = match (&local, home) { (None, Home::Cloud(id)) => format!("{id}|{}", f.path), _ => f.path.clone() };
+        let key = local.map_or(key, |p| p.to_string_lossy().into_owned());
+        let e = Episode { key: key.clone(), season, number, name: n.episode, media: Some(f.media) };
+        // Gleiche Folge mehrfach: die groesste Datei ist meist die beste.
+        match show.episodes.iter_mut().find(|e| (e.season, e.number) == (season, number)) {
+            Some(old) => if f.size > sizes.get(&old.key).copied().unwrap_or(0) { *old = e; sizes.insert(key, f.size); },
+            None => { sizes.insert(key, f.size); show.episodes.push(e) }
         }
     }
+    films.iter_mut().for_each(|t| tidy(&mut t.versions));
     for mut s in shows.into_values() {
         s.episodes.sort_by_key(|e| (e.season == 0, e.season, e.number));
-        out.push(s);
+        films.push(s);
+    }
+    films
+}
+
+/// Zum Vergleichen: klein, ohne Punkte auf Buchstaben und ohne Satzzeichen.
+pub fn fold(s: &str) -> String {
+    plain(s).split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+/// Klein und ohne Punkte auf Buchstaben, damit "Fantomas" auch "Fantômas" findet.
+pub fn plain(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.trim().to_lowercase().chars() {
+        match c {
+            'ä' | 'à' | 'á' | 'â' | 'ã' | 'å' => out.push('a'), 'ö' | 'ô' | 'ó' | 'ò' | 'õ' | 'ø' => out.push('o'), 'ü' | 'û' | 'ú' | 'ù' => out.push('u'), 'é' | 'è' | 'ê' | 'ë' => out.push('e'),
+            'í' | 'ì' | 'î' | 'ï' => out.push('i'), 'ß' => out.push_str("ss"), 'ç' | 'č' | 'ć' => out.push('c'), 'ñ' => out.push('n'), 'š' | 'ş' => out.push('s'), 'ž' => out.push('z'), 'ğ' => out.push('g'), 'ı' => out.push('i'),
+            c => out.push(c),
+        }
     }
     out
 }
@@ -434,16 +621,42 @@ mod tests {
         let show = all.iter().find(|t| t.key == "s1").unwrap();
         let mut s = Store::default();
         assert_eq!(s.current(show).unwrap().number, 3);
-        s.remember("s1-1-3", 2390.0, 2400.0);
+        s.remember("s1-1-3", Some("s1"), 2390.0, 2400.0);
         assert!(s.seen.contains("s1-1-3"), "der Abspann zaehlt als gesehen");
         assert_eq!(s.current(show).unwrap().number, 4);
-        s.remember("s1-2-5", 600.0, 2400.0);
+        s.remember("s1-2-5", Some("s1"), 600.0, 2400.0);
         assert_eq!(s.current(show).map(|e| (e.season, e.number)), Some((2, 5)), "zuletzt angefangen geht vor");
         s.mark_title(show, true);
         assert!(s.done(show) && s.going(show).is_none());
         s.mark_title(show, false);
         assert_eq!(s.current(show).unwrap().number, 1);
-        s.remember("m1", 2.0, 9000.0);
+        s.remember("m1", None, 2.0, 9000.0);
         assert!(s.progress["m1"].position > 100.0, "ein Versehen ueberschreibt nichts");
+    }
+
+    #[test]
+    fn kopien_werden_eine_auswahl() {
+        let f = |p: &str, size| Found { path: p.into(), media: Media::Web { account: "torbox".into(), url: format!("https://x/{p}") }, size, modified: 5 };
+        let home = Home::Cloud("torbox".into());
+        let all = arrange(vec![f("Metropolis.1927.German.1080p.BluRay.x264-GRP.mkv", 9_000_000_000), f("Metropolis (1927) 2160p/Metropolis (1927) 2160p.mkv", 40_000_000_000), f("a/clip.mp4", 1), f("b/clip.mp4", 2), f("The.German.Doctor.2013.mkv", 3_200_000_000), f("dark.s01e01.720p.mkv", 5), f("Dark.S01E01.1080p.mkv", 9)], &home);
+        let names: Vec<_> = all.iter().map(|t| (t.name.as_str(), t.versions.iter().map(|v| v.label.as_str()).collect::<Vec<_>>())).collect();
+        assert_eq!(names, [("Metropolis", vec!["4K", "1080p, Deutsch"]), ("Clip", vec!["1 MB"]), ("Clip", vec!["1 MB"]), ("The German Doctor", vec!["3,2 GB"]), ("Dark", vec![])]);
+        assert_eq!(all[0].key, "torbox|metropolis|1927");
+        assert_eq!(all[4].episodes.len(), 1);
+        assert!(all[4].episodes[0].key.ends_with("1080p.mkv"), "die groessere Datei gewinnt");
+        let mut s = Store::default();
+        assert_eq!(s.version(&all[0]).unwrap().label, "4K");
+        s.choice.insert(all[0].key.clone(), "1080p, Deutsch".into());
+        assert_eq!(s.version(&all[0]).unwrap().label, "1080p, Deutsch");
+    }
+
+    #[test]
+    fn name_der_serie_steht_im_gewaehlten_ordner() {
+        let dir = std::env::temp_dir().join(format!("scart-test-{}-b", std::process::id()));
+        let show = dir.join("Dark");
+        std::fs::create_dir_all(show.join("Staffel 1")).unwrap();
+        std::fs::write(show.join("Staffel 1/01 - Geheimnisse.mkv"), "x").unwrap();
+        assert_eq!(scan(&show)[0].name, "Dark");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

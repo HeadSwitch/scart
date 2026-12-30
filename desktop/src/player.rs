@@ -1,6 +1,6 @@
 //! Der Player: gross, klein in der Ecke oder als kleines Fenster vor allen anderen.
 
-use crate::app::{App, View, clock};
+use crate::app::{App, View, clock, hour};
 use crate::theme::*;
 use eframe::egui::{self, Align2, Color32, CursorIcon, Id, Rect, Response, Sense, Ui, ViewportCommand, pos2, vec2};
 
@@ -10,6 +10,7 @@ impl App {
     fn film(&mut self, ui: &Ui, rect: Rect, radius: f32, frame: &mut eframe::Frame) {
         let ppp = ui.pixels_per_point();
         let Some(m) = &mut self.mpv else { return };
+        if !m.status.shown { return }
         if let Some(id) = m.picture(frame, (rect.width() * ppp).round() as i32, (rect.height() * ppp).round() as i32) {
             ui.painter().add(egui::epaint::RectShape::filled(rect, radius, Color32::WHITE).with_texture(id, UV));
         }
@@ -41,7 +42,9 @@ impl App {
         if !shown && inside { ctx.set_cursor_icon(CursorIcon::None) } else { ctx.request_repaint_after_secs(0.3) }
         if let Some(m) = &mut self.mpv { m.lift(shown && !pinned) }
         let a = ease(ui, Id::unique("bedienung"), shown, 0.2);
-        if s.loading || s.duration <= 0.0 { ui.put(Rect::from_center_size(all.center(), vec2(34.0, 34.0)), egui::Spinner::new().size(34.0).color(white(0.8))); }
+        let live = self.now.as_ref().is_some_and(|n| n.live);
+        if let Some(why) = self.trouble.clone() { return self.stuck(ui, all, &why) }
+        if s.loading || !s.shown || s.duration <= 0.0 && !live { ui.put(Rect::from_center_size(all.center(), vec2(34.0, 34.0)), egui::Spinner::new().size(34.0).color(white(0.8))); }
         if a <= 0.0 {
             return;
         }
@@ -66,14 +69,17 @@ impl App {
         text(ui.painter(), all.min + vec2(66.0, 43.0), Align2::LEFT_CENTER, &now.sub, 13.0, Regular, SOFT, all.width() - 240.0);
         if !self.full { self.window_buttons(ui, all.right(), all.top() + 29.0) }
 
-        self.timeline(ui, Rect::from_min_max(pos2(all.left() + 24.0, all.bottom() - 84.0), pos2(all.right() - 24.0, all.bottom() - 60.0)), s);
+        let line = Rect::from_min_max(pos2(all.left() + 24.0, all.bottom() - 84.0), pos2(all.right() - 24.0, all.bottom() - 60.0));
+        if now.live { self.on_air(ui, line, &now) } else { self.timeline(ui, line, s) }
         let y = all.bottom() - 34.0;
         let mut x = all.left() + 42.0;
         let still = s.paused || s.ended;
         let Some(m) = &mut self.mpv else { return };
         if round(ui, pos2(x, y), 42.0, if still { Icon::Play } else { Icon::Pause }, PAPER, false, if still { "Abspielen" } else { "Pause" }, "Leertaste").clicked() { m.toggle() }
+        if now.live { x -= 80.0 } else {
         if round(ui, pos2(x + 46.0, y), 38.0, Icon::Restart, SOFT, false, "10 Sekunden zurück", "Links").clicked() { m.skip(-10.0) }
         if round(ui, pos2(x + 86.0, y), 38.0, Icon::Forward, SOFT, false, "10 Sekunden vor", "Rechts").clicked() { m.skip(10.0) }
+        }
         if round(ui, pos2(x + 126.0, y), 38.0, if s.muted || s.volume < 0.5 { Icon::Mute } else { Icon::Volume }, SOFT, false, if s.muted { "Ton an" } else { "Ton aus" }, "M").clicked() { m.mute() }
         x += 152.0;
         if all.width() > 700.0 {
@@ -81,7 +87,7 @@ impl App {
             if let Some(v) = slider(ui, Rect::from_min_size(pos2(x, y - 12.0), vec2(88.0, 24.0)), v as f32) { m.volume(v as f64 * 100.0) }
             x += 108.0;
         }
-        text(ui.painter(), pos2(x, y), Align2::LEFT_CENTER, &format!("{}  /  {}", clock(s.position), clock(s.duration)), 13.0, Regular, SOFT, 160.0);
+        if !now.live { text(ui.painter(), pos2(x, y), Align2::LEFT_CENTER, &format!("{}  /  {}", clock(s.position), clock(s.duration)), 13.0, Regular, SOFT, 160.0); }
 
         let mut right = all.right() - 42.0;
         if round(ui, pos2(right, y), 38.0, if self.full { Icon::Small } else { Icon::Full }, SOFT, false, if self.full { "Vollbild verlassen" } else { "Vollbild" }, "F").clicked() { self.fullscreen(!self.full, &ctx) }
@@ -91,8 +97,8 @@ impl App {
         let r = round(ui, pos2(right, y), 38.0, Icon::Texts, SOFT, false, "Ton, Untertitel und Tempo", "");
         self.tracks(&r, s);
         right -= 42.0;
-        let more = now.title.as_ref().and_then(|k| self.title(k)).is_some_and(|t| t.episodes.last().is_some_and(|e| e.key != now.key));
-        if more && round(ui, pos2(right, y), 38.0, Icon::Next, SOFT, false, "Nächste Folge", "N").clicked() { self.next(1, &ctx); }
+        let more = now.title.as_ref().and_then(|k| self.title(k)).is_some_and(|t| now.live || t.episodes.last().is_some_and(|e| e.key != now.key));
+        if more && round(ui, pos2(right, y), 38.0, Icon::Next, SOFT, false, if now.live { "Nächster Sender" } else { "Nächste Folge" }, "N").clicked() { self.next(1, &ctx); }
         if (s.speed - 1.0).abs() > 0.01 { text(ui.painter(), pos2(right - if more { 28.0 } else { -14.0 }, y), Align2::RIGHT_CENTER, &format!("{:.2}×", s.speed).replace('.', ","), 13.0, Medium, PAPER, 60.0); }
     }
 
@@ -151,7 +157,7 @@ impl App {
         if let Some(m) = &mut self.mpv && round(ui, all.center(), 54.0, if still { Icon::Play } else { Icon::Pause }, PAPER, true, "", "").clicked() { m.toggle() }
         if round(ui, all.right_top() + vec2(-24.0, 24.0), 32.0, Icon::Close, PAPER, false, "Beenden", "").clicked() { return self.stop(&ctx) }
         if round(ui, all.right_top() + vec2(-60.0, 24.0), 32.0, Icon::Full, PAPER, false, "Großes Fenster", "Strg+P").clicked() { return self.show(View::Big, &ctx) }
-        self.timeline(ui, Rect::from_min_max(pos2(all.left() + 14.0, all.bottom() - 30.0), pos2(all.right() - 14.0, all.bottom() - 8.0)), s);
+        if !self.now.as_ref().is_some_and(|n| n.live) { self.timeline(ui, Rect::from_min_max(pos2(all.left() + 14.0, all.bottom() - 30.0), pos2(all.right() - 14.0, all.bottom() - 8.0)), s); }
     }
 
     /// Klein unten rechts, waehrend man weiterstoebert.
@@ -176,8 +182,32 @@ impl App {
             if round(&mut c, rect.right_top() + vec2(-22.0, 22.0), 30.0, Icon::Close, PAPER, false, "Beenden", "").clicked() { return self.stop(&ctx) }
             c.set_opacity(1.0);
         }
-        if s.duration > 0.0 { bar(c.painter(), Rect::from_min_max(rect.left_bottom() + vec2(12.0, -11.0), rect.right_bottom() - vec2(12.0, 8.0)), (s.position / s.duration) as f32) }
+        if s.duration > 0.0 && !self.now.as_ref().is_some_and(|n| n.live) { bar(c.painter(), Rect::from_min_max(rect.left_bottom() + vec2(12.0, -11.0), rect.right_bottom() - vec2(12.0, 8.0)), (s.position / s.duration) as f32) }
         if r.clicked() { self.show(View::Big, &ctx) }
+    }
+
+    /// Beim Sender steht statt der Zeitleiste, was gerade laeuft.
+    fn on_air(&mut self, ui: &mut Ui, rect: Rect, now: &crate::app::Now) {
+        let Some(t) = now.title.as_ref().and_then(|k| self.title(k)).cloned() else { return };
+        let time = crate::library::now() as i64;
+        let list = self.programs_of(&t, ui.ctx());
+        let Some(i) = list.iter().position(|p| (p.start..p.stop).contains(&time)) else { return };
+        let (p, then) = (list[i].clone(), list.get(i + 1).cloned());
+        text(ui.painter(), rect.left_top() - vec2(0.0, 14.0), Align2::LEFT_CENTER, &format!("{} bis {}   {}", hour(p.start), hour(p.stop), p.title), 14.0, Medium, PAPER, rect.width() * 0.55);
+        if let Some(n) = then { text(ui.painter(), rect.right_top() - vec2(0.0, 14.0), Align2::RIGHT_CENTER, &format!("Ab {}   {}", hour(n.start), n.title), 13.0, Regular, SOFT, rect.width() * 0.4); }
+        bar(ui.painter(), Rect::from_center_size(rect.center(), vec2(rect.width(), 4.0)), (time - p.start) as f32 / (p.stop - p.start) as f32);
+    }
+
+    /// Es laeuft nicht, und das hier ist der Grund.
+    fn stuck(&mut self, ui: &mut Ui, all: Rect, why: &str) {
+        let ctx = ui.ctx().clone();
+        ui.painter().rect_filled(all, 0.0, black(0.8));
+        let c = all.center();
+        if let Some(n) = &self.now { text(ui.painter(), c - vec2(0.0, 58.0), Align2::CENTER_CENTER, &n.name, 15.0, Medium, DIM, all.width() - 40.0); }
+        text(ui.painter(), c - vec2(0.0, 26.0), Align2::CENTER_CENTER, why, 21.0, Bold, PAPER, all.width() - 40.0);
+        if button(ui, c + vec2(-150.0, 10.0), "Noch einmal", Some(Icon::Restart), true).clicked() { return self.again(&ctx) }
+        if button(ui, c + vec2(14.0, 10.0), "Zurück", Some(Icon::Back), false).clicked() { return self.stop(&ctx) }
+        if !self.full && self.view == View::Big { self.window_buttons(ui, all.right(), all.top() + 29.0) }
     }
 
     fn no_mpv(&mut self, ui: &mut Ui, all: Rect) {

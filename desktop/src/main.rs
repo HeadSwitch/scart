@@ -2,14 +2,21 @@
 
 mod app;
 mod browse;
+mod channels;
+mod cloud;
+mod connect;
 mod library;
 mod mpv;
 mod palette;
 mod panel;
 mod pictures;
 mod player;
+mod secret;
+mod sources;
 mod system;
 mod theme;
+mod tmdb;
+mod xtream;
 
 use app::{App, View};
 use eframe::egui::{self, CursorIcon, Id, Rect, ResizeDirection, Sense, Ui, UiBuilder, ViewportCommand, pos2, vec2};
@@ -55,6 +62,7 @@ impl eframe::App for App {
         }
         self.toast(ui, all);
         self.palette(&ctx, all);
+        self.connect(&ctx, all);
         self.help(&ctx, all);
         if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
             let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("ablegen")));
@@ -68,6 +76,7 @@ impl eframe::App for App {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.remember();
         self.store.save();
+        self.tmdb.save();
         // Solange die Grafik noch da ist, sonst raeumt mpv ins Leere.
         self.mpv = None;
     }
