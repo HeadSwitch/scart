@@ -108,7 +108,7 @@
 .sheet h4 { font-weight: 600; font-size: calc(var(--u) * 15); margin: calc(var(--u) * 19) 0 calc(var(--u) * 6) }
 .sheet small { display: block; font-size: calc(var(--u) * 13.5); line-height: 1.55 }
 .sheet .long { width: calc(var(--u) * 560) }
-.sheet .buttons { margin-top: calc(var(--u) * 9) }
+.sheet .buttons { margin-top: calc(var(--u) * 9); flex-wrap: wrap }
 .sheet .buttons b { height: calc(var(--u) * 36); font-size: calc(var(--u) * 13) }
 .pair { display: flex; justify-content: space-between }
 .pair > :last-child { width: calc(var(--u) * 210) }

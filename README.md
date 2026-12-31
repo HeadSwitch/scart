@@ -17,6 +17,8 @@ A free player for your Fire TV. No ads, no [tracking](docs/privacy.md), no accou
 <tr><td><b>TV guide</b></td><td>What is on now and later, up to 36 hours ahead if your source offers it. Missed something? Play past programs if your provider keeps them.</td></tr>
 <tr><td><b>Search</b></td><td>Movies, shows and channels at once. Type, or say the title into your phone.</td></tr>
 <tr><td><b>Your own files</b></td><td>Connect Jellyfin, Emby, Plex, Real-Debrid, AllDebrid, Premiumize, TorBox or any WebDAV storage. Each kind gets its own place in the menu.</td></tr>
+<tr><td><b>Torrents</b></td><td>Paste a magnet link on your phone and watch while it loads. Off until you turn them on, and only with a VPN. The leak test shows which address they use.</td></tr>
+<tr><td><b>Google Drive</b></td><td>Keep a torrent there while you watch it and play it later. You need your own free access at Google, Scart guides you through it.</td></tr>
 <tr><td><b>Sleep timer</b></td><td>Stops after 15 to 90 minutes, or after the current episode.</td></tr>
 <tr><td><b>Profiles</b></td><td>Everyone keeps their own favorites and history. Kids only see what you allow.</td></tr>
 <tr><td><b>VPN</b></td><td>Bring your own. With the kill switch on, Scart stops if the VPN drops.</td></tr>
@@ -46,8 +48,11 @@ Works on Fire TV devices with Fire OS 6 or newer, but not on the newest sticks w
 
 ## Good to know
 
-Scart is only a player. It comes without any movies, shows or channels. You connect what you already use: an Xtream login,
+Scart is only a player. It comes without any movies, shows, channels or torrents. You connect what you already use: an Xtream login,
 an M3U list, a Jellyfin, Emby or Plex server, WebDAV storage, or an account with TorBox, Real-Debrid, AllDebrid or Premiumize.
+
+Only load torrents you are allowed to, such as old movies whose copyright has expired. Scart does not pass on any part of a movie. More in the
+[help](docs/help.md#torrents).
 
 <sub>[What's new](https://github.com/HeadSwitch/scart/releases) · [Privacy](docs/privacy.md) · [For developers](docs/developers.md) · [GPL-3.0](LICENSE) · [Licenses](docs/licenses.md)<br>Movie pictures drawn for Scart, channels made up. Uses the TMDB API but is not endorsed or certified by TMDB.
 Scart is not affiliated with Amazon. Fire TV is a trademark of Amazon.com, Inc. or its affiliates.</sub>
