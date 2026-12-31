@@ -31,6 +31,8 @@ class PrivacyTest {
             "api.themoviedb.org", "image.tmdb.org", "api.protonvpn.ch", "webdav.torbox.app", "dav.real-debrid.com", "webdav.debrid.it", "webdav.premiumize.me", "plex.tv",
             // Updates. Das einzige, was von selbst fragt, und es laesst sich abschalten (ReleasesTest).
             "raw.githubusercontent.com",
+            // Der Zusatz fuer Torrents, erst wenn jemand sie einschaltet. "torrent.invalid" gibt es nicht, so heissen Filme aus Torrents in der App.
+            "repo1.maven.org", "torrent.invalid",
             // Links auf den Seiten fuers Handy.
             "account.protonvpn.com", "mullvad.net", "www.themoviedb.org", "real-debrid.com", "alldebrid.com", "www.premiumize.me",
             // Beispiele in Eingabefeldern und Namensraeume.
@@ -51,11 +53,27 @@ class PrivacyTest {
 
     @Test fun nurBekannteBausteine() {
         val gradle = File("build.gradle.kts").readText()
-        val known = listOf("androidx.compose", "androidx.activity", "androidx.media3", "androidx.room", "com.android.tools", "io.coil-kt.coil3", "com.squareup.okhttp3", "com.google.zxing", "com.wireguard.android")
+        val known = listOf("androidx.compose", "androidx.activity", "androidx.media3", "androidx.room", "com.android.tools", "io.coil-kt.coil3", "com.squareup.okhttp3", "com.google.zxing", "com.wireguard.android", "org.libtorrent4j")
         val used = Regex("(?:^|\\s)(?:implementation|coreLibraryDesugaring|ksp)\\((?:platform\\()?\"([^\":]+):").findAll(gradle).map { it.groupValues[1] }.toSet()
         assertTrue(used.size >= 7)
         assertEquals(emptyList<String>(), used.filter { u -> known.none { u.startsWith(it) } })
         assertTrue("includeInApk = false" in gradle)
+    }
+
+    /** Der Torrent-Baustein geht am Kill-Switch vorbei. Deshalb darf er nur im eigenen Prozess laufen, und erst, wenn der am VPN haengt. */
+    @Test fun torrentsNurGetrenntUndHinterDemVpn() {
+        val uses = code.filter { it.extension == "kt" && Regex("TorrentCore\\(|SessionManager\\(|libtorrent4j\\.jni").containsMatchIn(it.readText()) }.map { it.name }.toSet()
+        assertEquals(setOf("TorrentCore.kt", "TorrentService.kt"), uses)
+        val service = File("src/main/java/de/scart/tv/torrent/TorrentService.kt").readText()
+        val bind = service.indexOf("bindProcessToNetwork(network)")
+        assertTrue(bind > 0 && bind < service.indexOf("libtorrent4j.jni.path") && bind < service.indexOf("TorrentCore()"))
+        assertFalse("nie wieder loesen", "bindProcessToNetwork(null)" in service)
+        val info = context.packageManager.getServiceInfo(ComponentName(context, "de.scart.tv.torrent.TorrentService"), 0)
+        assertTrue("eigener Prozess", info.processName.endsWith(":torrent"))
+        assertFalse(info.exported)
+        val core = File("src/main/java/de/scart/tv/torrent/TorrentCore.kt").readText()
+        for (rule in listOf("unchoke_slots_limit, 0", "max_allowed_in_request_queue, -1", "enable_lsd, false", "enable_upnp, false", "enable_natpmp, false", "anonymous_mode, true")) assertTrue(rule, rule in core)
+        assertFalse("kein Google", "google" in Regex("webtorrent_stun_server, \"([^\"]*)\"").find(core)!!.groupValues[1])
     }
 
     @Test fun nurNoetigeRechteUndKeineSchriftVonGoogle() {

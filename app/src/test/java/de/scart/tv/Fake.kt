@@ -29,6 +29,10 @@ import de.scart.tv.net.Updater
 import de.scart.tv.net.Vpn
 import de.scart.tv.net.VpnApp
 import de.scart.tv.net.VpnException
+import de.scart.tv.torrent.TorrentEngine
+import de.scart.tv.torrent.TorrentException
+import de.scart.tv.torrent.TorrentPart
+import de.scart.tv.torrent.Torrents
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.InetAddress
@@ -94,6 +98,14 @@ class TestApp : android.app.Application() {
         Language.use(this, "de")
     }
 }
+
+fun jar(name: String, content: ByteArray): ByteArray = ByteArrayOutputStream().also { out ->
+    java.util.zip.ZipOutputStream(out).use { zip ->
+        zip.putNextEntry(java.util.zip.ZipEntry("META-INF/MANIFEST.MF"))
+        zip.putNextEntry(java.util.zip.ZipEntry(name))
+        zip.write(content)
+    }
+}.toByteArray()
 
 /** Statt einer echten APK reicht im Test eine Textzeile: Paket, Nummer, Signatur. */
 fun fakeApk(code: Int, app: String = "de.lumen.tv", signer: String = "eigen") = "$app;$code;$signer".toByteArray()
@@ -166,8 +178,17 @@ class Fake(
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val db = Room.inMemoryDatabaseBuilder(context, ScartDb::class.java).allowMainThreadQueries().build()
     var time = 1_800_000_000_000L
+    /** Woher der Zusatz fuer Torrents kommt, und wer ihn dann spielt. */
+    val part get() = TorrentPart.Source(server.url("/part.jar").toString(), partFile.size.toLong(), sha256(partFile), "lib/baustein.so")
+    var partFile = jar("lib/baustein.so", "Baustein".toByteArray())
+    var startTorrents: (File) -> TorrentEngine = { throw TorrentException(msg(R.string.torrent_failed)) }
+    var torrentFile: ByteArray? = null
+    /** So oft ist der Zusatz erst einmal nicht zu bekommen. */
+    @Volatile var partBusy = 0
+    @Volatile var free = 100_000_000_000L
     val library = Library(
         context, db, http, Prefs(context, FlipCrypto), scope, { Tmdb(http, it, server.url("/tmdb/3/"), "$base/tmdbimg/") }, { time += 10; time }, "$base/ip", davAuth, watch, { InetAddress.getByName("127.0.0.1") },
+        Torrents(context.noBackupFilesDir.resolve("torrents"), context.cacheDir.resolve("torrent"), http, guard, scope, TorrentPart(context.noBackupFilesDir.resolve("part"), http, part, listOf(10, 10)), { startTorrents(it) }, 3_000, { free }),
     )
     init { library.prefs.autoUpdate = autoUpdate }
     var vpnApps = listOf(VpnApp("vpn.beispiel", "Beispiel VPN", Intent("beispiel")))
@@ -207,6 +228,9 @@ class Fake(
             path == "/ip" -> json(JSONObject("""{"IP":"203.0.113.7","Country":"CH","ISP":"${if (english) "Example network" else "Beispielnetz"}","Lat":47.37,"Long":8.54}"""))
             path.startsWith("/tmdb/3/") -> tmdb(path.removePrefix("/tmdb/3/"), r)
             path.startsWith("/github/HeadSwitch/scart/app/") -> github(path.substringAfter("scart/app/"))
+            path == "/part.jar" && partBusy-- > 0 -> MockResponse(code = 429)
+            path == "/part.jar" -> MockResponse.Builder().body(Buffer().write(partFile)).build()
+            path == "/film.torrent" -> torrentFile?.let { MockResponse.Builder().body(Buffer().write(it)).build() } ?: MockResponse(code = 404)
             path == "/liste.m3u" -> m3u?.let { MockResponse(body = it) } ?: MockResponse(code = 404)
             path == "/epg.xml.gz" -> epg?.let { MockResponse.Builder().body(Buffer().write(it)).build() } ?: MockResponse(code = 404)
             path.startsWith("/movie/") -> redirect?.let { MockResponse.Builder().code(302).addHeader("Location", it).build() } ?: MockResponse(code = 404)

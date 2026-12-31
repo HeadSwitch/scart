@@ -431,7 +431,7 @@ private fun Message(error: String?, hint: String? = null) = Box(Modifier.height(
  * dann am Handy stehen. Gibt die offene Seite zurueck, solange der QR-Code zu sehen ist.
  */
 @Composable
-internal fun rememberPhone(app: Ui, form: () -> ByteArray, take: suspend (Map<String, String>) -> Unit): Pair<Pairing?, (Boolean) -> Unit> {
+internal fun rememberPhone(app: Ui, form: () -> ByteArray, most: Int = Pairing.MAX, take: suspend (Map<String, String>) -> Unit): Pair<Pairing?, (Boolean) -> Unit> {
     val w = app.welcome
     fun close() {
         val p = w.pairing ?: return
@@ -446,7 +446,7 @@ internal fun rememberPhone(app: Ui, form: () -> ByteArray, take: suspend (Map<St
     return w.pairing to { on ->
         if (!on) close() else {
             w.pairing?.close()
-            w.pairing = app.library.receive(form()) { text -> take(text.lines().associate { it.substringBefore('=') to it.substringAfter('=', "").trim() }) }
+            w.pairing = app.library.receive(form(), most) { text -> take(text.lines().associate { it.substringBefore('=') to it.substringAfter('=', "").trim() }) }
         }
     }
 }

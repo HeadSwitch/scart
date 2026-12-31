@@ -202,6 +202,7 @@ class Prefs(context: Context, private val crypto: Crypto) {
         var account: OwnAccount?
             get() = secret(accountKey)?.let { text ->
                 if (accountKey == SERVER) return@let ServerAccount.load(text)
+                if (accountKey == TORRENT) return@let TorrentAccount
                 val a = JSONArray(text)
                 DavAccount.parse(a.getString(0), a.getString(1), a.getString(2))
             }
@@ -209,6 +210,7 @@ class Prefs(context: Context, private val crypto: Crypto) {
                 null -> null
                 is DavAccount -> JSONArray(listOf(v.base.toString(), v.user, v.pass)).toString()
                 is ServerAccount -> v.save()
+                TorrentAccount -> "ja"
             })
     }
 
@@ -228,12 +230,14 @@ class Prefs(context: Context, private val crypto: Crypto) {
         Storage.Own -> Saved("ownOn", "ownSync", "dav")
         Storage.Debrid -> Saved("debridOn", "debridSync", "debrid")
         Storage.Server -> Saved("serverOn", "serverSync", SERVER)
+        Storage.Torrent -> Saved("torrentOn", "torrentSync", TORRENT)
     }
 
     /** Abmelden. VPN und Kill-Switch bleiben, sonst waere die naechste Anmeldung ungeschuetzt. */
     fun clear() = store.edit().remove("account").remove("sourceIp").remove("tmdb").remove("lastSync").remove("live").remove("format").remove("expires")
         .remove("dav").remove("ownOn").remove("ownSync").remove("debrid").remove("debridOn").remove("debridSync")
         .remove(SERVER).remove("serverOn").remove("serverSync").remove("serverProfile").remove("serverDevice")
+        .remove(TORRENT).remove("torrentOn").remove("torrentSync")
         .remove("m3u").remove("epg").remove("epgOffer").remove("listKey").remove("listFormat").remove("listSync").remove("guideSync").apply()
 
     /** Ist der Schluessel weg oder der Eintrag beschaedigt, gilt das Geraet als nicht eingerichtet. */
@@ -247,6 +251,7 @@ class Prefs(context: Context, private val crypto: Crypto) {
 
     private companion object {
         const val SERVER = "server"
+        const val TORRENT = "torrent"
     }
 
     private fun putSecret(name: String, value: String?) {

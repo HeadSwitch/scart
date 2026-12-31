@@ -133,3 +133,16 @@ pick your service and enter:
 
 You can connect one of them at a time. Scart shows the videos that are already in your account. It does not search for or add anything
 there. If the service denies access while a VPN is on, its server may be blocked there. Try another one.
+
+## Torrents
+
+Scart can play movies from torrents right on your device, for example old movies whose copyright has expired. Turn it on under
+**Settings > Torrents**. Scart then downloads an extra part of about 6 MB.
+
+- **Needed:** a connected VPN, and Fire OS 7 or Android 9 and later.
+- **Add:** choose **Add from your phone**, scan the QR code, and paste a magnet link or choose a .torrent file. There is no search in Scart.
+- **Watch:** your torrents get their own menu section. Scart loads the parts you are about to see first, so skipping ahead works too.
+- **Space:** the movie has to fit on your device while you watch. Scart deletes it afterwards.
+- **It takes long to start:** few people may be offering the movie, or your VPN blocks torrents. Try another server.
+
+Only load what you are allowed to. Scart does not pass on any part of a movie, but you are responsible for what you download.

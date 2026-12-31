@@ -29,6 +29,9 @@ const val DEBRID_SERIES = 6
 /** Von einem Medienserver: Jellyfin, Emby oder Plex. */
 const val SERVER_MOVIE = 7
 const val SERVER_SERIES = 8
+/** Aus Torrents, die jemand selbst hinzugefuegt hat. */
+const val TORRENT_MOVIE = 9
+const val TORRENT_SERIES = 10
 
 /**
  * Film, Serie oder Sender. [key] ist bei der Quelle "m", "s" oder "l" plus deren Nummer, bei eigenen Medien

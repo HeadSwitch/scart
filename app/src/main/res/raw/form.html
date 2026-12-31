@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{title}}</title>
 <style>
-*{box-sizing:border-box}
+*{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:#0b0b0c;color:#f4f4f5;font:17px/1.5 system-ui,sans-serif;padding:28px 22px;max-width:520px;margin:auto}
 b{letter-spacing:.02em}h1{font-size:28px;line-height:1.2;margin:28px 0 8px}p{color:#a1a1aa;margin:0 0 22px}
 label{display:block;padding:18px 0;border-top:1px solid #ffffff1a}small{display:block;color:#a1a1aa;font-size:15px;margin-top:4px}
@@ -23,7 +23,7 @@ input{width:100%;margin-top:12px;padding:14px;border-radius:12px;border:1px soli
 </form>
 <label id="c" hidden>{{code}}<input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
 <button id="go" disabled>{{send}}</button>
-<div id="m" role="status" data-sending="{{checking}}" data-unreachable="{{unreachable}}"></div>
+<div id="m" role="status" data-sending="{{checking}}" data-unreachable="{{unreachable}}" data-big="{{too_big}}"></div>
 <script>
 /*KRYPTO*/
 const $=i=>document.getElementById(i),say=$('m').dataset,clean=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,''),all=[...$('f').elements];let code=clean(location.hash);
@@ -32,8 +32,12 @@ if(code)history.replaceState(null,'','/');else $('c').hidden=false;
 const ready=()=>{$('go').disabled=!(all.every(i=>!('needed' in i.dataset)||i.value.trim())&&code.length===12)};
 $('code').oninput=e=>{code=clean(e.target.value);ready()};
 $('f').oninput=ready;
+// Dateien gehen als Base64 mit, so bleibt es bei einer Zeile je Feld.
+const value=async i=>{if(i.type!=='file')return i.value.trim();const f=i.files[0];if(!f)return '';if(f.size>4194304)throw say.big;
+  const b=new Uint8Array(await f.arrayBuffer());let s='';for(let k=0;k<b.length;k+=8192)s+=String.fromCharCode(...b.subarray(k,k+8192));return btoa(s)};
 $('go').onclick=async()=>{$('go').disabled=true;$('m').textContent=say.sending;
-  try{const r=await fetch('/send',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:seal(code,utf(all.map(i=>i.name+'='+i.value.trim()).join('\n')),crypto.getRandomValues(new Uint8Array(16)))});
+  let lines=[];try{for(const i of all)lines.push(i.name+'='+await value(i))}catch(x){$('m').textContent=x===say.big?x:say.unreachable;$('go').disabled=false;return}
+  try{const r=await fetch('/send',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:seal(code,utf(lines.join('\n')),crypto.getRandomValues(new Uint8Array(16)))});
     $('m').textContent=await r.text();if(!r.ok)$('go').disabled=false}
   catch(x){$('m').textContent=say.unreachable;$('go').disabled=false}};
 </script>

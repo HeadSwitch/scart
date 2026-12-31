@@ -118,18 +118,21 @@ fun Storage.title(state: OwnMedia.State) = when (this) {
     Storage.Own -> tr(R.string.own_media)
     Storage.Debrid -> state.account?.service ?: "Debrid"
     Storage.Server -> state.account?.service ?: tr(R.string.server)
+    Storage.Torrent -> tr(R.string.torrents)
 }
 
 val Storage.icon get() = when (this) {
     Storage.Own -> Icons.Folder
     Storage.Debrid -> Icons.Cloud
     Storage.Server -> Icons.Server
+    Storage.Torrent -> Icons.Swarm
 }
 
 val Storage.screen get() = when (this) {
     Storage.Own -> Screen.Own
     Storage.Debrid -> Screen.Debrid
     Storage.Server -> Screen.Server
+    Storage.Torrent -> Screen.Torrents
 }
 
 /** Filme und Serien aus einem eigenen Speicher. */
@@ -141,6 +144,7 @@ fun OwnScreen(app: Ui, own: OwnMedia) {
         Storage.Own -> tr(R.string.own_empty)
         Storage.Debrid -> tr(R.string.debrid_empty, own.storage.title(own.state.value))
         Storage.Server -> tr(R.string.server_empty)
+        Storage.Torrent -> tr(R.string.torrent_empty)
     }
     val version by own.version.collectAsState()
     LaunchedEffect(Unit) { own.refreshIfOld() }
@@ -193,7 +197,7 @@ fun OwnSetupScreen(app: Ui) {
                 tr(when (storage) {
                     Storage.Own -> R.string.own_text
                     Storage.Debrid -> R.string.debrid_text
-                    Storage.Server -> R.string.server_text
+                    else -> R.string.server_text
                 }),
                 size = 15.sp, height = 22.sp, color = Soft, lines = 5,
             )
@@ -205,7 +209,7 @@ fun OwnSetupScreen(app: Ui) {
         // Oben ausgerichtet: So bleiben die Reiter stehen, wenn darunter mehr oder weniger steht.
         Column(Modifier.weight(1f).height(400.dp), Arrangement.spacedBy(12.dp)) {
             Row(Modifier.focusRestorer(tab).focusGroup(), Arrangement.spacedBy(10.dp)) {
-                for (s in Storage.entries) Pill(
+                for (s in Storage.services) Pill(
                     s.title(states.getValue(s)),
                     { storage = s; service = Service.entries.first { it.storage == s } },
                     if (s == storage) Modifier.focusRequester(tab) else Modifier,

@@ -15,9 +15,22 @@ Scart is free software under the [GNU General Public License 3.0](../LICENSE). I
 | [WireGuard for Android](https://git.zx2c4.com/wireguard-android/), tunnel library | Apache 2.0 |
 | [wireguard-go](https://git.zx2c4.com/wireguard-go/) | MIT |
 | [Go](https://go.dev/LICENSE) runtime, inside wireguard-go | BSD 3-Clause |
+| [libtorrent4j](https://github.com/aldenml/libtorrent4j), the Java part | MIT |
 | [desugar_jdk_libs](https://github.com/google/desugar_jdk_libs) | GPL 2.0 with Classpath Exception |
 
 The full Apache 2.0 text: <https://www.apache.org/licenses/LICENSE-2.0>
+
+## Downloaded when you turn on torrents
+
+The native part of libtorrent4j, unchanged from Maven Central. It contains:
+
+| What | License |
+|---|---|
+| [libtorrent](https://github.com/arvidn/libtorrent) | BSD 3-Clause |
+| [Boost](https://www.boost.org) | Boost Software License 1.0 |
+| [OpenSSL](https://www.openssl.org) | Apache 2.0 |
+| [libdatachannel, libjuice](https://github.com/paullouisageneau/libdatachannel) | MPL 2.0 |
+| [usrsctp](https://github.com/sctplab/usrsctp) | BSD 3-Clause |
 
 ## Data
 

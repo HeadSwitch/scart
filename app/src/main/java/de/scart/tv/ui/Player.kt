@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -75,6 +76,8 @@ import de.scart.tv.data.Voice
 import de.scart.tv.data.Watching
 import de.scart.tv.net.NoVpnException
 import de.scart.tv.net.isNoVpn
+import de.scart.tv.torrent.TorrentException
+import de.scart.tv.torrent.Torrents
 import de.scart.tv.tr
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
@@ -158,7 +161,7 @@ class Playback(val player: Player, private val library: Library, private val sco
             // Kurze Aussetzer sind bei IPTV haeufig: still neu verbinden, bei Sendern oefter.
             val dropped = e.errorCode in 2000..2999 && e.errorCode != PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
             val behind = e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
-            if (retries < (if (live) 3 else 1) && !e.isNoVpn() && (dropped || behind)) {
+            if (retries < (if (live) 3 else 1) && !e.isNoVpn() && e.torrent() == null && (dropped || behind)) {
                 retries++
                 if (live) player.seekToDefaultPosition()
                 player.prepare()
@@ -191,6 +194,7 @@ class Playback(val player: Player, private val library: Library, private val sco
             return
         }
         currentCoroutineContext().ensureActive()
+        library.torrents?.keep(url.takeIf(Torrents::handles))
         unavailable = false
         retries = 0
         skipped = 0
@@ -425,9 +429,12 @@ class Playback(val player: Player, private val library: Library, private val sco
         save(Watching.Stop)
         player.removeListener(listener)
         player.release()
+        library.torrents?.keep(null)
     }
 
-    private fun message(e: PlaybackException) = if (e.isNoVpn()) tr(R.string.no_vpn) else when (e.errorCode) {
+    private fun Throwable.torrent() = generateSequence(this) { it.cause }.take(8).firstNotNullOfOrNull { it as? TorrentException }
+
+    private fun message(e: PlaybackException) = e.torrent()?.message ?: if (e.isNoVpn()) tr(R.string.no_vpn) else when (e.errorCode) {
         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> tr(if (live) R.string.player_blocked_channel else R.string.player_blocked_title)
         in 2000..2999 -> tr(R.string.player_lost)
         in 4000..4999 -> tr(R.string.player_format)
@@ -588,7 +595,16 @@ fun PlayerScreen(app: Ui, screen: Screen.Play) {
             { c -> (LayoutInflater.from(c).inflate(R.layout.player, null) as PlayerView).apply { player = pb.player } },
             Modifier.fillMaxSize(), onRelease = { it.player = null },
         )
-        if (pb.loading && pb.error == null) Txt(tr(R.string.loading), Modifier.align(Alignment.Center), size = 16.sp, color = Paper)
+        if (pb.loading && pb.error == null) Column(Modifier.align(Alignment.Center), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            Txt(tr(R.string.loading), size = 16.sp, color = Paper)
+            app.library.torrents?.status?.collectAsState()?.value?.let { s ->
+                Txt(
+                    if (s.checking) tr(R.string.torrent_checking) else if (s.peers == 0) tr(R.string.torrent_wait)
+                    else tr(R.string.torrent_status, s.peers, Torrents.rate(s.rate)),
+                    size = 14.sp, color = Dim,
+                )
+            }
+        }
         AnimatedVisibility(controls && pb.error == null, enter = fadeIn(), exit = fadeOut()) {
             Controls(app.library, pb, bar, onButtons = { buttons = it }, onPanel = { panel = it })
         }

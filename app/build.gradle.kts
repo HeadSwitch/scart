@@ -26,7 +26,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Mit dem lokalen Schluessel aus .tools signiert, der nie ins Repo kommt.
             signingConfig = signingConfigs.getByName("debug")
             vcsInfo { include = false }
@@ -39,7 +39,10 @@ android {
     }
     // Werkzeuge fuer Geraete mit Root, liegen dem WireGuard-Baustein bei. Scart benutzt nur libwg-go.so.
     packaging { jniLibs { excludes += listOf("**/libwg.so", "**/libwg-quick.so") } }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        aidl = true
+    }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
@@ -86,6 +89,8 @@ dependencies {
 
     implementation("com.google.zxing:core:3.5.4")
     implementation("com.wireguard.android:tunnel:1.0.20260102")
+    // Nur der Java-Teil. Den eigentlichen Baustein laedt TorrentPart erst, wenn jemand Torrents einschaltet.
+    implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")
 
     testImplementation(bom)
     testImplementation("junit:junit:4.13.2")
@@ -95,4 +100,7 @@ dependencies {
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.84.0")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.84.0")
     testImplementation("com.squareup.okhttp3:mockwebserver3:5.5.1")
+    // Derselbe Baustein fuer den PC, damit die Tests echte Torrents laden.
+    testImplementation("org.libtorrent4j:libtorrent4j-linux:2.1.0-39")
+    testImplementation("org.libtorrent4j:libtorrent4j-windows:2.1.0-39")
 }

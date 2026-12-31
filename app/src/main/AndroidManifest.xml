@@ -48,6 +48,11 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Der Torrent-Teil laeuft getrennt und nur, solange ein Torrent spielt. Warum, steht in TorrentService. -->
+        <service
+            android:name=".torrent.TorrentService"
+            android:exported="false"
+            android:process=":torrent" />
         <!-- Dieser Baustein laedt beim Start eine Emoji-Schrift ueber die Dienste von Google nach. Scart braucht sie nicht. -->
         <provider
             android:name="androidx.startup.InitializationProvider"

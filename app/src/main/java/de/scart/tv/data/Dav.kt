@@ -42,6 +42,13 @@ sealed interface OwnAccount {
     fun sign(r: Request): Request
 }
 
+/** Steht fuer die Sammlung aus Torrents. Diesen Rechner gibt es nicht, ".invalid" ist dafuer reserviert. */
+object TorrentAccount : OwnAccount {
+    override val base = "https://torrent.invalid/".toHttpUrl()
+    override val service = "Torrents"
+    override fun sign(r: Request) = r
+}
+
 /** Zugang zu einem WebDAV-Speicher. */
 data class DavAccount(override val base: HttpUrl, val user: String, val pass: String) : OwnAccount {
     override val service get() = SERVICES[base.host]

@@ -30,6 +30,13 @@ enum class Storage(
     Debrid(DEBRID_MOVIE, DEBRID_SERIES, "r", R.string.loading_debrid, R.string.debrid_failed, R.string.debrid_wrong, R.string.debrid_refused),
     /** Jellyfin, Emby oder Plex. Dort setzt [ServerAccount.mark] die Schluessel. */
     Server(SERVER_MOVIE, SERVER_SERIES, "", R.string.loading_debrid, R.string.debrid_failed, R.string.login_wrong, R.string.server_expired),
+    /** Aus Torrents, siehe [de.scart.tv.torrent.Torrents]. Eingeschaltet werden sie auf einer eigenen Seite. */
+    Torrent(TORRENT_MOVIE, TORRENT_SERIES, "t", R.string.loading_debrid, R.string.debrid_failed, R.string.login_wrong, R.string.dav_refused);
+
+    companion object {
+        /** Die Speicher, mit denen man sich verbindet. */
+        val services = listOf(Own, Debrid, Server)
+    }
 }
 
 /** Die Titel eines [Storage]: aus, bis der Nutzer den Bereich einschaltet, und getrennt von der Quelle. */
@@ -88,6 +95,7 @@ class OwnMedia(
             when (account) {
                 is DavAccount -> Dav(http, account, storage).check()
                 is ServerAccount -> MediaServer(http, account).check()
+                TorrentAccount -> Unit
             }
         } catch (e: Exception) {
             apply(old)
@@ -130,6 +138,7 @@ class OwnMedia(
                 when (account) {
                     is DavAccount -> load(account)
                     is ServerAccount -> load(account)
+                    TorrentAccount -> store(library.torrents?.entries().orEmpty())
                 }
                 saved.sync = now()
                 _sync.value = SyncState.Idle
@@ -141,6 +150,12 @@ class OwnMedia(
                 _sync.value = SyncState.Failed(msg(storage.failed, account.name))
             }
         }
+    }
+
+    /** Liest neu, auch wenn gerade schon gelesen wird. */
+    suspend fun reload() {
+        stop()
+        refresh()
     }
 
     private suspend fun stop() {
@@ -163,7 +178,10 @@ class OwnMedia(
     private suspend fun load(account: DavAccount) {
         val what = msg(storage.loading, account.name)
         _sync.value = SyncState.Running(what)
-        val files = Dav(http, account, storage).videos { if (it > 0) _sync.value = SyncState.Running(msg(R.string.loading_count, what, it)) }
+        store(Dav(http, account, storage).videos { if (it > 0) _sync.value = SyncState.Running(msg(R.string.loading_count, what, it)) })
+    }
+
+    private suspend fun store(files: List<DavEntry>) {
         val (titles, episodes) = withContext(Dispatchers.Default) { sort(if (storage == Storage.Debrid) once(files) else files, now(), storage) }
         // Poster aus frueheren Durchlaeufen gleich mitnehmen, sonst sind sie bei jedem Auffrischen kurz weg.
         val dressed = titles.chunked(400).flatMap { batch ->

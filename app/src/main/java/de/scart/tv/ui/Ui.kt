@@ -106,7 +106,9 @@ sealed interface Screen {
     data object Own : Screen
     data object Debrid : Screen
     data object Server : Screen
+    data object Torrents : Screen
     data object OwnSetup : Screen
+    data object TorrentSetup : Screen
     /** "Wer schaut?" */
     data object Profiles : Screen
     data object ProfileSetup : Screen
@@ -124,7 +126,7 @@ sealed interface Screen {
  * ist es oft dasselbe Bild, das sonst blinken wuerde. Im Player laeuft Video, dort blendet nichts.
  */
 private val Screen.arrives get() = this is Screen.Play || this is Screen.Detail ||
-    this in listOf(Screen.Home, Screen.Movies, Screen.Series, Screen.Live, Screen.Own, Screen.Debrid, Screen.Server)
+    this in listOf(Screen.Home, Screen.Movies, Screen.Series, Screen.Live, Screen.Own, Screen.Debrid, Screen.Server, Screen.Torrents)
 
 /** Wie weit das Menue offen ist, 0 bis 1. */
 val LocalSlide = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
@@ -249,6 +251,7 @@ private val MENU = listOf(
     MenuItem(Screen.Own, R.string.own_media, Icons.Folder),
     MenuItem(Screen.Debrid, null, Icons.Cloud),
     MenuItem(Screen.Server, null, Icons.Server),
+    MenuItem(Screen.Torrents, null, Icons.Swarm),
     MenuItem(Screen.Favorites, R.string.favorites, Icons.Heart),
     MenuItem(Screen.Profiles, R.string.profiles, Icons.Person),
     MenuItem(Screen.Vpn, R.string.vpn, Icons.Shield),
@@ -331,8 +334,9 @@ fun ScartRoot(app: Ui) {
                 Screen.Update -> UpdateScreen(app)
                 Screen.Categories -> CategoriesScreen(app)
                 Screen.Lists -> ListsScreen(app)
-                Screen.Own, Screen.Debrid, Screen.Server -> OwnScreen(app, app.library.behind(s)!!)
+                Screen.Own, Screen.Debrid, Screen.Server, Screen.Torrents -> OwnScreen(app, app.library.behind(s)!!)
                 Screen.OwnSetup -> OwnSetupScreen(app)
+                Screen.TorrentSetup -> TorrentScreen(app)
                 Screen.Profiles -> ProfileChooser(app, all, start = false)
                 Screen.ProfileSetup -> ProfileSetupScreen(app, all)
                 Screen.Skins -> SkinsScreen(app)

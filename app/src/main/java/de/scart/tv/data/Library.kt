@@ -9,6 +9,8 @@ import de.scart.tv.msg
 import de.scart.tv.net.HomeServer
 import de.scart.tv.net.Pairing
 import de.scart.tv.net.VpnException
+import de.scart.tv.torrent.TorrentException
+import de.scart.tv.torrent.Torrents
 import de.scart.tv.tr
 import java.io.IOException
 import java.time.LocalDateTime
@@ -66,6 +68,7 @@ class Library(
     davAuth: DavAuth = DavAuth(),
     private val watch: SourceWatch = SourceWatch(),
     private val home: () -> java.net.InetAddress? = HomeServer::homeAddress,
+    val torrents: Torrents? = null,
 ) {
     val dao = db.dao()
     /** TorBox oder ein anderer Speicher mit WebDAV. */
@@ -73,7 +76,9 @@ class Library(
     val debrid = OwnMedia(Storage.Debrid, this, db, http, davAuth, prefs, scope, now)
     /** Jellyfin, Emby oder Plex. */
     val server = OwnMedia(Storage.Server, this, db, http, davAuth, prefs, scope, now)
-    val storages = listOf(own, debrid, server)
+    /** Selbst hinzugefuegte Torrents. */
+    val torrent = OwnMedia(Storage.Torrent, this, db, http, davAuth, prefs, scope, now)
+    val storages = listOf(own, debrid, server, torrent)
 
     /** Eigene M3U-Liste und eigene Programmdaten. */
     val lists = Lists(this, db, http, prefs, scope, now, app.cacheDir.resolve("listen"), home)
@@ -144,6 +149,7 @@ class Library(
         job?.cancel()
         job?.join()
         storages.forEach { it.forget() }
+        torrents?.wipe()
         lists.forget()
         prefs.clear()
         qualities.clear()
@@ -631,10 +637,12 @@ class Library(
     }
 
     /** Nimmt Eingetipptes vom Handy an, bis es jemand schliesst. Wirft [take] eine [SourceException], steht ihr Text am Handy. */
-    fun receive(page: ByteArray, take: suspend (String) -> Unit) = Pairing(page, scope, home()) {
+    fun receive(page: ByteArray, most: Int = Pairing.MAX, take: suspend (String) -> Unit) = Pairing(page, scope, home(), most) {
         try {
             take(it)
         } catch (e: SourceException) {
+            throw VpnException(e.text, e)
+        } catch (e: TorrentException) {
             throw VpnException(e.text, e)
         }
         tr(R.string.phone_done)

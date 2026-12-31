@@ -35,8 +35,13 @@ import de.scart.tv.net.VpnWatch
 import de.scart.tv.net.WireGuardEngine
 import de.scart.tv.net.apkReader
 import de.scart.tv.net.vpnApps
+import de.scart.tv.torrent.ServiceEngine
+import de.scart.tv.torrent.TorrentDataSource
+import de.scart.tv.torrent.TorrentPart
+import de.scart.tv.torrent.Torrents
 import de.scart.tv.ui.FADE
 import de.scart.tv.ui.Ui
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +59,8 @@ class ScartApp : Application(), SingletonImageLoader.Factory {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        // Der Torrent-Teil laeuft in einem eigenen Prozess und braucht von hier nichts.
+        if (File("/proc/self/cmdline").runCatching { readText() }.getOrDefault("").trimEnd('\u0000').endsWith(":torrent")) return
         // Der Player schreibt sonst Fehler samt Adresse ins Protokoll des Geraets, und in der Adresse steht das Passwort.
         androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF)
         useLanguage()
@@ -79,9 +86,16 @@ class ScartApp : Application(), SingletonImageLoader.Factory {
             .build()
     }
 
+    private val torrents by lazy {
+        val home = noBackupFilesDir.resolve("torrents")
+        // Auch die Adresse einer .torrent-Datei leitet oft weiter, manchmal auf HTTP. Zugangsdaten stehen in keiner.
+        val open = http.newBuilder().followSslRedirects(true).build()
+        Torrents(home, cacheDir.resolve("torrent"), open, guard, scope, TorrentPart(home.resolve("part"), http), { ServiceEngine(this, it) })
+    }
+
     val library by lazy {
         val db = Room.databaseBuilder(this, ScartDb::class.java, "lumen.db").addMigrations(ScartDb.TO_2, ScartDb.TO_3, ScartDb.TO_4, ScartDb.TO_5, ScartDb.TO_6).build()
-        Library(this, db, http, prefs, scope, davAuth = davAuth, watch = watch)
+        Library(this, db, http, prefs, scope, davAuth = davAuth, watch = watch, torrents = torrents)
     }
 
     private val updater by lazy { Updater(cacheDir.resolve("update"), scope, apkReader(this), prefs = prefs, releases = Releases(http)) }
@@ -93,7 +107,7 @@ class ScartApp : Application(), SingletonImageLoader.Factory {
         // Der Videoserver leitet oft auf einen anderen Rechner weiter, auch auf HTTP.
         val media = http.newBuilder().followSslRedirects(true).build()
         return ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
-            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(media)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(TorrentDataSource.Factory(torrents, OkHttpDataSource.Factory(media))))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
             // Sonst meldet der Player ab Android 12 jede Wiedergabe an die Statistik des Systems.

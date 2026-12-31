@@ -14,6 +14,8 @@ plex.tv get it. Signing out of Scart deletes it.
 | TMDB | Only if you enter your own key | Titles you focus on or open, daily trend requests and your IP address |
 | plex.tv | Only if you connect Plex: when you sign in, and when your server is no longer at its old address | Your Plex account, your IP address and the random number above |
 | Proton | Only when you press **Check connection** | The IP address you are asking about |
+| Maven Central | Once, when you turn on torrents | That someone at your IP address downloads libtorrent4j |
+| Trackers and other people in a torrent, and Cloudflare if the torrent uses WebTorrent | Only with torrents turned on, while one of yours loads | The address of your VPN and which torrent it is |
 | GitHub | When Scart starts, at most every six hours, or when you press **Check for updates**. Turn it off under **Settings > Update** | That someone at your IP address looks for updates |
 
 With a VPN, all of them see the address of the VPN instead of yours.
@@ -30,6 +32,15 @@ Scanning WebDAV, TorBox or a debrid service does not send a list of your files t
 
 With Jellyfin, Emby or Plex, Scart tells your server what you watch and where you stopped, so you can continue on another device. It only
 does this for the profile that connected the server. Scart does not keep your password, only the key your server hands out.
+
+## Torrents
+
+Torrents are off until you turn them on, and only then does Scart download the part it needs for them. They only work with a VPN. The torrent
+part runs in a process of its own that is bound to the VPN before it opens its first connection. If the VPN drops, that process ends.
+That is stricter than the kill switch and does not depend on it.
+
+Everyone in a torrent can see the addresses of the others, so they see the one of your VPN. Scart does not pass on any part of a movie.
+The movie itself is deleted when you stop watching. Your list of torrents stays on the device until you remove it or turn torrents off.
 
 ## Voice search
 

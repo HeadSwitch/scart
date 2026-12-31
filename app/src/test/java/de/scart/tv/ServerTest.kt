@@ -289,7 +289,8 @@ class ServerTest {
             assertFalse(own.state.value.visible)
             fake.join(media)
             media.token = "neu"
-            own.refresh()
+            // refresh() taete nichts, solange das Laden vom Verbinden noch auslaeuft.
+            own.reload()
             withTimeout(10_000) { own.sync.first { it is SyncState.Failed } }
             assertTrue((own.sync.value as SyncState.Failed).message.startsWith("Jellyfin nimmt diese Anmeldung nicht mehr an"))
             assertEquals("eine Stoerung loescht nichts", 2, fake.library.dao.newest(SERVER_MOVIE, 9, 0).size)

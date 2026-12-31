@@ -6,6 +6,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -158,6 +159,7 @@ fun SettingsScreen(app: Ui) {
     val categories = remember { FocusRequester() }
     val lists = remember { FocusRequester() }
     val own = remember { FocusRequester() }
+    val torrents = remember { FocusRequester() }
     val people = remember { FocusRequester() }
     val look = remember { FocusRequester() }
     var rate by remember { mutableStateOf(lib.prefs.matchRate) }
@@ -168,6 +170,7 @@ fun SettingsScreen(app: Ui) {
             Screen.Categories -> categories
             Screen.Lists -> lists
             Screen.OwnSetup -> own
+            Screen.TorrentSetup -> torrents
             Screen.ProfileSetup -> people
             Screen.Skins -> look
             else -> first
@@ -238,7 +241,7 @@ fun SettingsScreen(app: Ui) {
                 tr(R.string.rate_text),
                 Modifier.width(560.dp), color = Dim, lines = 2, height = 20.sp,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Pill(tr(R.string.rate_match, if (rate) tr(R.string.on) else tr(R.string.off)), {
                     rate = !rate
                     lib.prefs.matchRate = rate
@@ -251,6 +254,7 @@ fun SettingsScreen(app: Ui) {
                 }, icon = Icons.Globe)
                 Pill(tr(R.string.profiles), { visit(Screen.ProfileSetup) }, Modifier.focusRequester(people), Icons.Person)
                 Pill(tr(R.string.skins), { visit(Screen.Skins) }, Modifier.focusRequester(look), Icons.Look)
+                Pill(tr(R.string.torrents), { visit(Screen.TorrentSetup) }, Modifier.focusRequester(torrents), Icons.Swarm)
             }
         }
         Section(tr(R.string.tmdb_title)) {

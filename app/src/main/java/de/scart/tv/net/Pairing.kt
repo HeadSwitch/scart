@@ -26,6 +26,8 @@ class Pairing(
     private val page: ByteArray,
     scope: CoroutineScope,
     host: InetAddress? = HomeServer.homeAddress(),
+    /** Groesser darf das Geschickte nicht sein. */
+    private val most: Int = MAX,
     /** Liefert den Text fuers Handy, bei [VpnException] deren Meldung. */
     private val receive: suspend (String) -> String,
 ) : Closeable {
@@ -50,8 +52,8 @@ class Pairing(
 
     private fun serve(r: HomeServer.Request) = when {
         r.method == "GET" && r.path == "/" -> r.answer(200, "text/html", page)
-        r.method == "POST" && r.path == "/send" -> if (r.length in 49..MAX) take(r) else {
-            r.skip(2 * 1024 * 1024)
+        r.method == "POST" && r.path == "/send" -> if (r.length in 49..most) take(r) else {
+            r.skip(8 * 1024 * 1024)
             r.say(413, tr(R.string.phone_bad_file))
         }
         else -> r.say(404, tr(R.string.not_found))
@@ -75,7 +77,7 @@ class Pairing(
 
     companion object {
         private const val PORT = 8089
-        private const val MAX = 64 * 1024 + 48
+        const val MAX = 64 * 1024 + 48
         private const val TRIES = 10
 
         // Ohne 0/O, 1/I/L: Der Code laesst sich auch abtippen. 12 Zeichen sind knapp 60 Bit.
