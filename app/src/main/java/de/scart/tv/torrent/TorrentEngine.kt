@@ -30,6 +30,10 @@ interface TorrentEngine : Closeable {
     fun have(at: Long): Long
     /** Es schaut niemand mehr zu. */
     fun leave()
+    /** Holt eine Seite auf demselben Weg, den die Torrents nehmen. Leer, wenn es nicht ging. */
+    fun page(url: String): String
+    /** Unter welchen Adressen andere im Torrent-Netz dieses Geraet sehen. */
+    fun seenAs(): List<String>
     fun status(): TorrentStatus
 }
 
@@ -87,6 +91,10 @@ class ServiceEngine(private val context: Context, library: File) : TorrentEngine
     override fun have(at: Long) = ask { have(at) }
 
     override fun leave() = ask { leave() }
+
+    override fun page(url: String) = ask { page(url) }
+
+    override fun seenAs() = ask { seenAs() }.toList()
 
     override fun status() = TorrentStatus.unpack(ask { status() })
 

@@ -8,6 +8,8 @@ import de.scart.tv.R
 import de.scart.tv.msg
 import de.scart.tv.net.HomeServer
 import de.scart.tv.net.Pairing
+import de.scart.tv.net.PhoneLine
+import de.scart.tv.net.PhoneTalk
 import de.scart.tv.net.VpnException
 import de.scart.tv.torrent.TorrentException
 import de.scart.tv.torrent.Torrents
@@ -46,6 +48,26 @@ sealed interface SyncState {
 
 /** Unter welcher Adresse das Netz dieses Geraet sieht. */
 data class PublicIp(val address: String, val country: String?, val provider: String?, val lat: Double? = null, val lon: Double? = null)
+
+/**
+ * Der Leak-Test fuer Torrents. [vpn] ist die Adresse, unter der Scart selbst erscheint, [torrent] die des Torrent-Teils, [seen] nennen andere im
+ * Torrent-Netz. [asked] heisst, dass [torrent] schon abgefragt ist.
+ */
+data class LeakTest(val vpn: PublicIp? = null, val torrent: PublicIp? = null, val seen: List<String> = emptyList(), val asked: Boolean = false, val done: Boolean = false) {
+    enum class Result { Running, Safe, Other, Failed }
+
+    val result: Result get() {
+        val known = setOfNotNull(vpn?.address, torrent?.address)
+        return when {
+            !asked -> Result.Running
+            // Ohne beide Adressen laesst sich nichts vergleichen.
+            vpn == null || torrent == null -> Result.Failed
+            vpn.address != torrent.address -> Result.Other
+            seen.any { it !in known } -> Result.Other
+            else -> Result.Safe
+        }
+    }
+}
 
 /** Eine Sendung, Zeiten in Millisekunden. [archive] ist ihr Beginn in der Zeit des Servers, wenn sie sich nachholen laesst. */
 data class Program(val title: String, val start: Long, val stop: Long, val archive: LocalDateTime? = null)
@@ -442,13 +464,31 @@ class Library(
     suspend fun publicIp(): PublicIp = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
         http.newCall(okhttp3.Request.Builder().url(ipService).build()).execute().use { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-            val j = try {
-                JSONObject(r.body.string())
-            } catch (e: org.json.JSONException) {
-                throw IOException("unlesbar", e)
-            }
-            PublicIp(j.text("IP") ?: throw IOException("leer"), j.text("Country"), j.text("ISP"), j.text("Lat")?.toDoubleOrNull(), j.text("Long")?.toDoubleOrNull())
+            readIp(r.body.string())
         }
+    }
+
+    private fun readIp(text: String): PublicIp {
+        val j = try {
+            JSONObject(text)
+        } catch (e: org.json.JSONException) {
+            throw IOException("unlesbar", e)
+        }
+        return PublicIp(j.text("IP") ?: throw IOException("leer"), j.text("Country"), j.text("ISP"), j.text("Lat")?.toDoubleOrNull(), j.text("Long")?.toDoubleOrNull())
+    }
+
+    /** Vergleicht, wo die Torrents hinausgehen, mit dem VPN. [show] bekommt jeden Zwischenstand. */
+    suspend fun leakTest(show: (LeakTest) -> Unit) {
+        val torrents = torrents ?: return
+        var now = LeakTest()
+        fun next(t: LeakTest) {
+            now = t
+            show(t)
+        }
+        next(now)
+        next(now.copy(vpn = try { publicIp() } catch (e: IOException) { null }))
+        torrents.probe(ipService, 40) { page, seen -> next(now.copy(torrent = try { readIp(page) } catch (e: IOException) { null }, asked = true, seen = seen)) }
+        next(now.copy(done = true))
     }
 
     /** Laedt die Folgen neu. Schlaegt das fehl und es sind keine gespeichert, wird der Fehler gemeldet. */
@@ -653,6 +693,14 @@ class Library(
         }
         tr(R.string.phone_done)
     }
+
+    /** Eine Seite am Handy, die mit dem Fernseher mitlaeuft. */
+    fun talk(html: ByteArray, most: Int, talk: PhoneTalk) = PhoneLine(html, scope, home(), most, talk).also { lastLineForTest = it }
+    internal var lastLineForTest: PhoneLine? = null
+        private set
+
+    /** Findet zu einer Datei den Film oder die Folge dazu. */
+    suspend fun at(path: String): Playable? = dao.titleAt(path)?.let { Playable(it, null) } ?: dao.episodeAt(path)?.let { e -> dao.title(e.titleKey)?.let { Playable(it, e) } }
 
     /** Nimmt Gesuchtes vom Handy an, bis es jemand schliesst. */
     fun listen(page: ByteArray, heard: (String) -> Unit) = Pairing(page, scope, home()) {

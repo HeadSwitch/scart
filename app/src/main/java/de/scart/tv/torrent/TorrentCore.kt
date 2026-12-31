@@ -2,6 +2,7 @@ package de.scart.tv.torrent
 
 import java.io.File
 import java.util.BitSet
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -17,6 +18,7 @@ import org.libtorrent4j.TorrentInfo
 import org.libtorrent4j.Vectors
 import org.libtorrent4j.alerts.Alert
 import org.libtorrent4j.alerts.AlertType
+import org.libtorrent4j.alerts.ExternalIpAlert
 import org.libtorrent4j.alerts.MetadataReceivedAlert
 import org.libtorrent4j.alerts.SaveResumeDataAlert
 import org.libtorrent4j.swig.add_torrent_params
@@ -68,6 +70,8 @@ class TorrentCore(
     internal val sessionForTest get() = session
     internal val handleForTest get() = handle
     @Volatile private var handle: TorrentHandle? = null
+    /** Zu diesem Magnet-Link sucht [metadata] gerade das Verzeichnis. */
+    @Volatile private var seeking: TorrentHandle? = null
     private var pieceSize = 1L
     private var from = 0L
     private var size = 0L
@@ -87,11 +91,22 @@ class TorrentCore(
     /** Hat der Baustein als vorhanden gemerkt, ist auf dem Geraet aber schon wieder geloescht. */
     private val dropped = BitSet()
 
+    private val outside = ConcurrentHashMap.newKeySet<String>()
+
     init {
+        session.addListener(object : AlertListener {
+            override fun types() = intArrayOf(AlertType.EXTERNAL_IP.swig())
+            override fun alert(alert: Alert<*>) {
+                if (alert is ExternalIpAlert) outside += alert.externalAddress().toString()
+            }
+        })
         // Voreingestellt sind Speicherabbilder der Dateien. Dafuer faengt der Baustein Signale ab, die auch Java braucht, und stuerzt dann
         // manchmal ab, bei vollem Speicher sowieso.
         session.start(SessionParams(settings().also(tune)).apply { setPosixDiskIO() })
     }
+
+    /** Unter welchen Adressen andere im Torrent-Netz dieses Geraet sehen. Das sagen sie von selbst dazu, sobald man mit ihnen spricht. */
+    fun seenAs(): List<String> = outside.toList().sorted()
 
     /**
      * Holt zu einem Magnet-Link das Verzeichnis. null, wenn sich in [seconds] niemand findet, der es hat. Es kommt in der Form, in der
@@ -116,9 +131,11 @@ class TorrentCore(
         p.flags = p.flags.and_(TorrentFlags.AUTO_MANAGED.inv()).and_(TorrentFlags.PAUSED.inv()).or_(TorrentFlags.UPLOAD_MODE)
         session.addListener(listener)
         val h = session.swig().add_torrent(p, problem)
+        if (problem.value() == 0) seeking = TorrentHandle(h)
         try {
             return if (problem.value() != 0) null else got.poll(seconds.toLong(), TimeUnit.SECONDS)
         } finally {
+            seeking = null
             session.removeListener(listener)
             if (h.is_valid) session.swig().remove_torrent(h)
         }
@@ -159,6 +176,7 @@ class TorrentCore(
             thread(isDaemon = true, name = "fenster") {
                 while (handle != null) {
                     runCatching { arrange() }
+                    runCatching { lonely() }
                     Thread.sleep(500)
                 }
             }
@@ -218,10 +236,16 @@ class TorrentCore(
         val h = handle ?: return
         val got = h.status(TorrentHandle.QUERY_PIECES).pieces()
         val have = BitSet().apply { for (p in piece(0)..piece(size - 1)) if (got.getBit(p) && !dropped[p]) set(p) }
-        for (p in plan.drop(have, wanted, play, save)) {
-            val start = (p * pieceSize - from).coerceAtLeast(0)
-            // Klappt es nicht, bleibt der Teil eben da.
-            if (h.havePiece(p) && free(path, start, minOf((p + 1) * pieceSize - from, size) - start)) dropped.set(p)
+        // Zusammenhaengendes in einem Rutsch.
+        val out = plan.drop(have, wanted, play, save).filter(h::havePiece).sorted()
+        var i = 0
+        while (i < out.size) {
+            var j = i
+            while (j + 1 < out.size && out[j + 1] == out[j] + 1) j++
+            val start = (out[i] * pieceSize - from).coerceAtLeast(0)
+            // Klappt es nicht, bleiben die Teile eben da.
+            if (free(path, start, minOf((out[j] + 1) * pieceSize - from, size) - start)) dropped.set(out[i], out[j] + 1)
+            i = j + 1
         }
         val spare = plan.spare(have, wanted, play, save)
         val all = (wanted.clone() as BitSet).apply { or(spare) }
@@ -246,7 +270,20 @@ class TorrentCore(
         session.swig().remove_torrent(h.swig())
         for (i in 0 until 100) if (h.isValid) Thread.sleep(20)
         add(params(torrent), count, have, wanted)
-        peers.forEach { handle?.swig()?.connect_peer(it.swig()) }
+        // Ein leerer Stand sagt nichts: Dann gelten die von davor.
+        if (peers.isNotEmpty()) known = peers
+        greet()
+    }
+
+    private var known = emptyList<TcpEndpoint>()
+    private var alone = 0
+
+    private fun greet() = known.forEach { handle?.swig()?.connect_peer(it.swig()) }
+
+    /** Nach einem Neuanfang halten uns manche noch fuer verbunden und legen auf. Bis wieder jemand da ist, fragt Scart deshalb oefter nach. */
+    @Synchronized private fun lonely() {
+        val h = handle ?: return
+        if (known.isEmpty() || h.status().numPeers() > 0) alone = 0 else if (++alone % 4 == 0) greet()
     }
 
     private fun present(h: TorrentHandle, p: Int) = !dropped[p] && h.havePiece(p)
@@ -319,7 +356,7 @@ class TorrentCore(
     }
 
     fun status(): TorrentStatus {
-        val h = handle ?: return TorrentStatus(0, 0, 0, 0)
+        val h = handle ?: return TorrentStatus(seeking?.takeIf { it.isValid }?.status()?.numPeers() ?: 0, 0, 0, 0)
         val s = h.status(TorrentHandle.QUERY_PIECES)
         // Ist alles da, braucht es keine Verbindung mehr.
         if (s.isFinished && plan == null) h.pause()
@@ -365,6 +402,8 @@ class TorrentCore(
             set(bool_types.anonymous_mode, true)
             // Der voreingestellte Server hierfuer gehoert Google. Gefragt wird nur bei Torrents mit WebTorrent-Tracker.
             set(string_types.webtorrent_stun_server, "stun.cloudflare.com:3478")
+            // Voreingestellt ist eine Minute. So lange soll nach einem kurzen Aussetzer niemand warten.
+            set(int_types.min_reconnect_time, 4)
             // Fire-TV-Sticks haben wenig Speicher.
             set(int_types.connections_limit, 80)
             set(int_types.max_queued_disk_bytes, 2 * 1024 * 1024)

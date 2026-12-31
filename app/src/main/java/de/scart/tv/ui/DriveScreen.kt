@@ -1,5 +1,6 @@
 package de.scart.tv.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,107 +25,107 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.scart.tv.BuildConfig
 import de.scart.tv.R
-import de.scart.tv.data.DriveLogin
+import de.scart.tv.data.DriveTalk
+import de.scart.tv.data.OwnMedia
 import de.scart.tv.data.SourceException
-import de.scart.tv.msg
 import de.scart.tv.torrent.Torrents
 import de.scart.tv.tr
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Google Drive verbinden. Den Zugang dafuer legt jeder selbst bei Google an, die Schritte stehen am Handy. Danach kommt wie bei anderen
- * Fernseher-Apps ein Code, den man bei Google eingibt.
+ * Google Drive verbinden. Den Zugang dafuer legt jeder selbst bei Google an, [DriveTalk] fuehrt am Handy durch die Schritte. Liegt dieser Fassung von
+ * Scart ein Zugang bei, kommt gleich der Code, den man bei Google eingibt.
  */
 @Composable
 fun DriveScreen(app: Ui) {
     val own = app.library.drive
     val on = own.state.collectAsState().value.visible
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var login by remember { mutableStateOf<Pair<DriveLogin, DriveLogin.Code>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var open by remember { mutableStateOf(false) }
     val button = remember { FocusRequester() }
-    val phone = remember { arrayOfNulls<(Boolean) -> Unit>(1) }
-    val (pairing, setPhone) = rememberPhone(app, {
-        phoneForm(
-            context, "Google Drive", tr(R.string.drive_form_intro),
-            listOf(FormField("client", tr(R.string.drive_client)), FormField("secret", tr(R.string.drive_secret))),
-            tr(R.string.drive_open) to "https://console.cloud.google.com/apis/library/drive.googleapis.com",
-            listOf(R.string.drive_step_1, R.string.drive_step_2, R.string.drive_step_3, R.string.drive_step_4, R.string.drive_step_5, R.string.drive_step_6).map { tr(it) },
-        )
-    }) {
-        val client = it["client"].orEmpty()
-        val secret = it["secret"].orEmpty()
-        if (client.isEmpty() || secret.isEmpty()) throw SourceException(msg(R.string.drive_missing))
-        // Stimmt etwas nicht, steht es so gleich am Handy.
-        val l = own.google(client, secret)
-        login = l to l.code()
-        error = null
-        phone[0]?.invoke(false)
-    }
-    phone[0] = setPhone
-    val now = login
-    LaunchedEffect(now) {
-        val (l, code) = now ?: return@LaunchedEffect
-        try {
-            for (i in 1..code.rounds) {
-                delay(code.pause)
-                // Ein kurzer Aussetzer soll den Code nicht wertlos machen.
-                val account = try {
-                    l.account(code)
-                } catch (e: SourceException) {
-                    if (e.cause != null) null else throw e
-                } ?: continue
-                own.connect(account)
-                login = null
-                return@LaunchedEffect
-            }
-            throw SourceException(msg(R.string.drive_late))
-        } catch (e: SourceException) {
-            error = e.message
-            login = null
-        }
-    }
-    LaunchedEffect(pairing == null, now == null, on) {
-        if (pairing != null) return@LaunchedEffect
+    LaunchedEffect(on, open) {
         app.claimFocus()
+        if (on) open = false
         runCatching { button.requestFocus() }
     }
-    if (pairing != null) return PhoneSteps(pairing, "Google Drive") { setPhone(false) }
+    if (open && !on) return DriveGuide(app, own) { open = false }
+    Column(
+        Modifier.fillMaxSize().padding(start = Rail + 12.dp, end = 72.dp).width(480.dp), Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+    ) {
+        Txt("Google Drive", size = 30.sp, weight = FontWeight.Bold)
+        if (on) {
+            val free by produceState<Long?>(null) { value = try { own.drive?.free() } catch (e: SourceException) { null } }
+            Txt(free?.let { tr(R.string.drive_free, Torrents.bytes(it)) } ?: tr(R.string.drive_connected), size = 16.sp, color = Paper)
+            Txt(tr(R.string.drive_text), Modifier.width(480.dp), size = 15.sp, height = 22.sp, color = Soft, lines = 4)
+            Txt(tr(R.string.drive_disconnect_text), size = 13.sp, color = Dim)
+            Pill(tr(R.string.drive_disconnect), { scope.launch { own.forget() } }, Modifier.focusRequester(button))
+        } else {
+            Txt(tr(R.string.drive_text), Modifier.width(480.dp), size = 16.sp, height = 23.sp, color = Soft, lines = 4)
+            if (OURS == null) Txt(tr(R.string.drive_setup_text), Modifier.width(480.dp), size = 14.sp, height = 20.sp, color = Dim, lines = 5)
+            Txt(tr(R.string.drive_privacy), Modifier.width(480.dp), size = 14.sp, height = 20.sp, color = Dim, lines = 3)
+            Pill(tr(if (OURS == null) R.string.drive_setup else R.string.drive_sign_in), { open = true }, Modifier.focusRequester(button), Icons.Phone)
+        }
+    }
+}
+
+/** Der Zugang, der dieser Fassung beiliegt, siehe build.gradle.kts. */
+private val OURS = (BuildConfig.GOOGLE_ID to BuildConfig.GOOGLE_SECRET).takeIf { it.first.isNotEmpty() && it.second.isNotEmpty() }
+
+@Composable
+private fun DriveGuide(app: Ui, own: OwnMedia, onClose: () -> Unit) {
+    val talk = remember { DriveTalk(own, app.background, OURS) }
+    val line = rememberLine(app, talk)
+    val joined by line.joined.collectAsState()
+    val step by talk.step.collectAsState()
+    val button = remember { FocusRequester() }
+    var typed by remember { mutableStateOf("") }
+    val keyboard = LocalSoftwareKeyboardController.current
+    BackHandler(onBack = onClose)
+    DisposableEffect(talk) { onDispose { talk.close() } }
+    LaunchedEffect(Unit) { button.requestFocus() }
     Row(Modifier.fillMaxSize().padding(start = Rail + 12.dp, end = 72.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Column(Modifier.width(460.dp), Arrangement.spacedBy(20.dp)) {
-            Txt("Google Drive", size = 30.sp, weight = FontWeight.Bold)
-            when {
-                now != null -> {
-                    Step(1, tr(R.string.drive_code_open), now.second.page.removePrefix("https://www.").removePrefix("https://"))
-                    Step(2, tr(R.string.drive_code_enter), tr(R.string.drive_code_enter_text))
-                    Step(3, tr(R.string.drive_code_allow), tr(R.string.drive_code_allow_text))
-                    Pill(tr(R.string.cancel), { login = null }, Modifier.focusRequester(button))
+        Column(Modifier.width(480.dp), Arrangement.spacedBy(16.dp)) {
+            val code = step.code
+            if (code != null) {
+                Txt(tr(R.string.drive_code_title), size = 30.sp, weight = FontWeight.Bold)
+                Txt(code.page.removePrefix("https://www.").removePrefix("https://"), size = 20.sp, color = Soft)
+                Txt(code.text, size = 38.sp, weight = FontWeight.Bold, mono = true)
+                Txt(tr(R.string.drive_waiting), size = 14.sp, color = Dim)
+            } else {
+                Txt("Google Drive", size = 30.sp, weight = FontWeight.Bold)
+                if (!joined) {
+                    Step(1, tr(R.string.add_scan), tr(R.string.qr_scan_text))
+                    line.pairing.address?.let {
+                        Txt(
+                            tr(R.string.drive_or_pc, it.removePrefix("http://").trimEnd('/'), line.pairing.code.chunked(4).joinToString(" ")),
+                            size = 15.sp, height = 22.sp, color = Soft, lines = 3,
+                        )
+                    }
+                } else {
+                    Txt(tr(R.string.drive_step, step.task + 1, talk.tasks), size = 14.sp, color = Dim)
+                    Txt(talk.title, size = 22.sp, weight = FontWeight.SemiBold)
+                    Bar((step.task + 1f) / talk.tasks, Modifier.width(300.dp), 4.dp)
+                    Txt(tr(if (step.busy) R.string.checking else R.string.drive_on_phone), size = 15.sp, color = Soft)
                 }
-                on -> {
-                    val free by produceState<Long?>(null) { value = try { own.drive?.free() } catch (e: SourceException) { null } }
-                    Txt(free?.let { tr(R.string.drive_free, Torrents.bytes(it)) } ?: tr(R.string.drive_connected), size = 16.sp, color = Paper)
-                    Txt(tr(R.string.drive_text), size = 15.sp, height = 22.sp, color = Soft, lines = 4)
-                    Txt(tr(R.string.drive_disconnect_text), size = 13.sp, color = Dim)
-                    Pill(tr(R.string.drive_disconnect), { scope.launch { own.forget() } }, Modifier.focusRequester(button))
-                }
-                else -> {
-                    Txt(error ?: tr(R.string.drive_text), size = 16.sp, height = 23.sp, color = if (error == null) Soft else Paper, lines = 4)
-                    Txt(tr(R.string.drive_setup_text), size = 14.sp, height = 20.sp, color = Dim, lines = 4)
-                    Txt(tr(R.string.drive_privacy), size = 14.sp, height = 20.sp, color = Dim, lines = 3)
-                    Pill(tr(R.string.drive_setup), { setPhone(true) }, Modifier.focusRequester(button), Icons.Phone)
-                }
+                step.problem?.let { Txt(it, size = 15.sp, height = 22.sp, lines = 4) }
+                // Wer den Zugang schon hat, kann ihn auch hier eintippen, auf Fire TV bequem ueber die App von Amazon.
+                if (OURS == null && !step.busy) Field(tr(R.string.drive_paste), typed, { typed = it }, last = true, onDone = {
+                    if (typed.isNotBlank()) {
+                        keyboard?.hide()
+                        talk.answer("send", typed, null)
+                    }
+                })
             }
+            Pill(tr(R.string.cancel), onClose, Modifier.focusRequester(button))
         }
-        if (now != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.clip(RoundedCornerShape(20.dp)).background(Skin.Standard.paper).padding(18.dp)) { QrCode(now.second.page) }
-            Txt(now.second.text, Modifier.padding(top = 18.dp), size = 30.sp, weight = FontWeight.Bold, mono = true)
-        }
+        val code = step.code
+        // Liegt ein Zugang bei, braucht das Handy die Seite von Scart gar nicht.
+        if (OURS != null && code != null) Box(Modifier.clip(RoundedCornerShape(20.dp)).background(Skin.Standard.paper).padding(18.dp)) { QrCode(code.page) } else LineCode(line)
     }
 }

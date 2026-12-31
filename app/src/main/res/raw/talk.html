@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="{{lang}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{title}}</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0 auto;background:#0b0b0c;color:#f4f4f5;font:17px/1.5 system-ui,sans-serif;padding:28px 22px 60px;max-width:520px}
+b{letter-spacing:.02em}#above{color:#a1a1aa;font-size:15px;margin:28px 0 0;min-height:22px}h1{font-size:28px;line-height:1.2;margin:4px 0 10px;overflow-wrap:anywhere}#text{color:#c4c4cc;margin:0 0 22px;white-space:pre-line}
+a,button,label.f{display:block;width:100%;margin-top:12px;padding:15px;border:0;border-radius:26px;background:#ffffff1f;color:#f4f4f5;font:inherit;font-weight:600;text-align:center;text-decoration:none}
+.main{background:#f4f4f5;color:#0b0b0c}button:disabled{opacity:.35}a:active,button:active{transform:scale(.98)}
+textarea,input[type=text]{width:100%;margin-top:8px;padding:14px;border-radius:12px;border:1px solid #ffffff33;background:#ffffff14;color:inherit;font:inherit}textarea{min-height:110px;resize:vertical}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+#code{font:700 34px/1.2 ui-monospace,monospace;letter-spacing:.06em;margin:8px 0 14px}#problem{margin:0 0 18px;padding:14px 16px;border-radius:14px;background:#ffffff14}
+#busy{height:4px;border-radius:2px;background:#ffffff1f;overflow:hidden;margin:0 0 22px}#busy::after{content:"";display:block;width:35%;height:100%;border-radius:2px;background:#f4f4f5;animation:go 1.3s ease-in-out infinite alternate}
+@keyframes go{to{transform:translateX(186%)}}@media (prefers-reduced-motion:reduce){#busy::after{width:100%;animation:none;opacity:.5}}
+#pin input{text-transform:uppercase}
+</style>
+<b>SCART</b>
+<div id="pin" hidden><h1>{{code}}</h1><input id="pinIn" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+<main id="page" hidden aria-live="polite">
+<p id="above"></p><h1 id="title"></h1><p id="text"></p>
+<div id="busy" hidden></div><div id="problem" role="alert" hidden></div>
+<div id="codeBox" hidden><div id="code"></div><button id="copy">{{copy}}</button></div>
+<div id="links"></div>
+<div id="ask" hidden><label id="askLabel" for="in"></label><textarea id="in" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea><button id="go" class="main" disabled></button><label class="f" id="fileLabel"><span></span><input id="file" type="file"></label></div>
+<div id="buttons"></div>
+</main>
+<p id="lost" role="status" hidden>{{unreachable}}</p>
+<script>
+/*KRYPTO*/
+const $=i=>document.getElementById(i),clean=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,'');let code=clean(location.hash),last='',asked='',timer=0;
+// Gegenstueck zu Pairing.seal: Der Schluesselstrom ist in beide Richtungen gleich.
+function unseal(d){if(d.length<48)return null;const body=d.slice(0,-32),tag=d.slice(-32),k=hmac(utf(code),utf('scart-pairing-1')),want=hmac(hmac(k,utf('mac')),body);
+  if(!want.every((x,i)=>x===tag[i]))return null;return new TextDecoder().decode(seal(code,body.slice(16),body.slice(0,16)).slice(16,-32))}
+const make=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
+function show(s){
+  if(s===last)return;last=s;const p=JSON.parse(s);$('page').hidden=false;
+  for(const i of['above','title','text'])$(i).textContent=p[i];$('busy').hidden=!p.busy;$('problem').hidden=!p.problem;$('problem').textContent=p.problem;
+  $('codeBox').hidden=!p.code;$('code').textContent=p.code;
+  $('links').replaceChildren(...p.links.map(([name,url])=>{const a=make('a',name,'main');a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a}));
+  $('ask').hidden=!p.ask;
+  // Das Feld nur anfassen, wenn wirklich etwas anderes gefragt ist: Sonst waere weg, was gerade getippt wird.
+  const now=p.ask?JSON.stringify(p.ask):'';
+  if(now!==asked){asked=now;if(p.ask){$('askLabel').textContent=p.ask.label;$('in').placeholder=p.ask.example;$('in').value='';$('go').textContent=p.ask.send;$('go').disabled=true;$('fileLabel').hidden=!p.ask.file;$('fileLabel').firstElementChild.textContent=p.ask.file}}
+  $('buttons').replaceChildren(...p.buttons.map(b=>{const e=make('button',b.name,b.main?'main':'');e.onclick=()=>send(b.id);return e}))}
+const lost=on=>{$('lost').hidden=!on};
+async function send(what,text='',file=''){
+  document.querySelectorAll('button').forEach(b=>b.disabled=true);
+  try{await fetch('/send',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:seal(code,utf('do='+what+'\ntext='+text.replace(/[\r\n]+/g,' ')+'\nfile='+file),crypto.getRandomValues(new Uint8Array(16)))});last='';$('copy').disabled=false}
+  catch(x){lost(true)}look()}
+async function look(){clearTimeout(timer);
+  try{const r=await fetch('/state');if(!r.ok)throw 0;const s=unseal(new Uint8Array(await r.arrayBuffer()));lost(false);if(s===null){code='';$('page').hidden=true;$('pin').hidden=false;return}show(s)}
+  catch(x){lost(true)}timer=setTimeout(look,800)}
+$('in').oninput=()=>{$('go').disabled=!$('in').value.trim()};
+// Ein eingefuegter Magnet-Link braucht keinen Knopf mehr.
+$('in').onpaste=()=>setTimeout(()=>{const v=$('in').value.trim();$('go').disabled=!v;if(/^magnet:\?/i.test(v)||/^https?:\S+\.torrent$/i.test(v))send('send',v)},50);
+$('go').onclick=()=>send('send',$('in').value.trim());
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>4194304){$('problem').hidden=false;$('problem').textContent='{{too_big}}';return}
+  const b=new Uint8Array(await f.arrayBuffer());let s='';for(let k=0;k<b.length;k+=8192)s+=String.fromCharCode(...b.subarray(k,k+8192));send('send','',btoa(s))};
+$('copy').onclick=()=>{const s=getSelection(),r=document.createRange();r.selectNodeContents($('code'));s.removeAllRanges();s.addRange(r);document.execCommand('copy')};
+$('pinIn').oninput=e=>{code=clean(e.target.value);if(code.length===12){$('pin').hidden=true;last='';look()}};
+document.onvisibilitychange=()=>{if(!document.hidden&&code.length===12)look()};
+// Der Code soll nicht im Verlauf des Browsers stehen bleiben, ein Neuladen aber ueberstehen.
+if(code){sessionStorage.setItem('c',code);history.replaceState(null,'','/')}else code=sessionStorage.getItem('c')||'';
+if(code.length===12)look();else $('pin').hidden=false;
+</script>
+</html>

@@ -5,6 +5,8 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import de.scart.tv.net.VpnServer
+import de.scart.tv.torrent.Feed
+import de.scart.tv.torrent.Torrents
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -46,7 +48,7 @@ class KeystoreCrypto : Crypto {
     }
 }
 
-class Prefs(context: Context, private val crypto: Crypto) {
+class Prefs(context: Context, private val crypto: Crypto) : Torrents.Shelf {
     // Alter Name der App. Unter dem neuen waeren die gespeicherten Zugaenge nicht mehr zu finden.
     private val store = context.getSharedPreferences("lumen", Context.MODE_PRIVATE)
 
@@ -228,6 +230,10 @@ class Prefs(context: Context, private val crypto: Crypto) {
     @Synchronized fun serverDevice(): String = secret("serverDevice") ?: ByteArray(8).also(java.security.SecureRandom()::nextBytes)
         .joinToString("") { "%02x".format(it) }.also { putSecret("serverDevice", it) }
 
+    override var torrentFeeds: List<Feed>
+        get() = secret("torrentFeeds")?.let { text -> JSONArray(text).let { a -> List(a.length()) { a.getJSONArray(it).let { f -> Feed(f.getString(0), f.getString(1)) } } } }.orEmpty()
+        set(v) = putSecret("torrentFeeds", if (v.isEmpty()) null else JSONArray(v.map { JSONArray(listOf(it.url, it.name)) }).toString())
+
     fun storage(which: Storage) = when (which) {
         Storage.Own -> Saved("ownOn", "ownSync", "dav")
         Storage.Debrid -> Saved("debridOn", "debridSync", "debrid")
@@ -241,7 +247,7 @@ class Prefs(context: Context, private val crypto: Crypto) {
         .remove("dav").remove("ownOn").remove("ownSync").remove("debrid").remove("debridOn").remove("debridSync")
         .remove(SERVER).remove("serverOn").remove("serverSync").remove("serverProfile").remove("serverDevice")
         .remove(TORRENT).remove("torrentOn").remove("torrentSync")
-        .remove(DRIVE).remove("driveOn").remove("driveSync")
+        .remove("torrentFeeds").remove(DRIVE).remove("driveOn").remove("driveSync")
         .remove("m3u").remove("epg").remove("epgOffer").remove("listKey").remove("listFormat").remove("listSync").remove("guideSync").apply()
 
     /** Ist der Schluessel weg oder der Eintrag beschaedigt, gilt das Geraet als nicht eingerichtet. */

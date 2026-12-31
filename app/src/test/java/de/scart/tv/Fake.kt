@@ -189,7 +189,7 @@ class Fake(
     @Volatile var holes = true
     val library = Library(
         context, db, http, Prefs(context, FlipCrypto), scope, { Tmdb(http, it, server.url("/tmdb/3/"), "$base/tmdbimg/") }, { time += 10; time }, "$base/ip", davAuth, watch, { InetAddress.getByName("127.0.0.1") },
-        Torrents(context.noBackupFilesDir.resolve("torrents"), context.cacheDir.resolve("torrent"), http, guard, scope, TorrentPart(context.noBackupFilesDir.resolve("part"), http, part, listOf(10, 10)), { startTorrents(it) }, 3_000, { free }, { holes }, 50_000_000),
+        Torrents(context.noBackupFilesDir.resolve("torrents"), context.cacheDir.resolve("torrent"), http, guard, scope, TorrentPart(context.noBackupFilesDir.resolve("part"), http, part, listOf(10, 10)), { startTorrents(it) }, 10_000, { free }, { holes }, 50_000_000, Prefs(context, FlipCrypto)),
     )
     init { library.prefs.autoUpdate = autoUpdate }
     var vpnApps = listOf(VpnApp("vpn.beispiel", "Beispiel VPN", Intent("beispiel")))
@@ -231,7 +231,7 @@ class Fake(
             path.startsWith("/github/HeadSwitch/scart/app/") -> github(path.substringAfter("scart/app/"))
             path == "/part.jar" && partBusy-- > 0 -> MockResponse(code = 429)
             path == "/part.jar" -> MockResponse.Builder().body(Buffer().write(partFile)).build()
-            path == "/film.torrent" -> torrentFile?.let { MockResponse.Builder().body(Buffer().write(it)).build() } ?: MockResponse(code = 404)
+            path == "/film.torrent" || path == "/feed" -> torrentFile?.let { MockResponse.Builder().body(Buffer().write(it)).build() } ?: MockResponse(code = 404)
             path == "/liste.m3u" -> m3u?.let { MockResponse(body = it) } ?: MockResponse(code = 404)
             path == "/epg.xml.gz" -> epg?.let { MockResponse.Builder().body(Buffer().write(it)).build() } ?: MockResponse(code = 404)
             path.startsWith("/movie/") -> redirect?.let { MockResponse.Builder().code(302).addHeader("Location", it).build() } ?: MockResponse(code = 404)

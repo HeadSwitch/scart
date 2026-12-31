@@ -3,6 +3,7 @@ package de.scart.tv.net
 import de.scart.tv.R
 import de.scart.tv.tr
 import java.io.Closeable
+import java.io.IOException
 import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.security.MessageDigest
@@ -28,6 +29,8 @@ class Pairing(
     host: InetAddress? = HomeServer.homeAddress(),
     /** Groesser darf das Geschickte nicht sein. */
     private val most: Int = MAX,
+    /** Fuer Seiten, die mitlaufen: was gerade dort stehen soll. Geht mit dem Code verschluesselt hinaus. */
+    private val state: (() -> String)? = null,
     /** Liefert den Text fuers Handy, bei [VpnException] deren Meldung. */
     private val receive: suspend (String) -> String,
 ) : Closeable {
@@ -51,11 +54,14 @@ class Pairing(
     }
 
     private fun serve(r: HomeServer.Request) = when {
+        // Eine Verbindung kann noch angenommen sein, waehrend gerade geschlossen wird.
+        closed -> throw IOException()
         r.method == "GET" && r.path == "/" -> r.answer(200, "text/html", page)
         r.method == "POST" && r.path == "/send" -> if (r.length in 49..most) take(r) else {
             r.skip(8 * 1024 * 1024)
             r.say(413, tr(R.string.phone_bad_file))
         }
+        r.method == "GET" && r.path == "/state" && state != null -> r.answer(200, "application/octet-stream", seal(code, state()))
         else -> r.say(404, tr(R.string.not_found))
     }
 
@@ -64,6 +70,8 @@ class Pairing(
         if (text == null) {
             // Gegen Durchprobieren: Danach braucht es einen neuen QR-Code.
             val over = wrong.incrementAndGet() >= TRIES
+            // Vor der Antwort, sonst passt genau dazwischen noch ein Versuch.
+            if (over) closed = true
             r.say(403, if (over) tr(R.string.phone_too_many) else tr(R.string.phone_wrong_code))
             if (over) close()
             return
@@ -94,6 +102,23 @@ class Pairing(
             doFinal()
         }
 
+        /** Verschluesselt fuers Handy, genau wie [open] es von dort erwartet. */
+        internal fun seal(code: String, text: String): ByteArray {
+            val key = hmac(code.toByteArray(), "scart-pairing-1".toByteArray())
+            val nonce = ByteArray(16).also(SecureRandom()::nextBytes)
+            val body = nonce + mix(key, nonce, text.toByteArray())
+            return body + hmac(hmac(key, "mac".toByteArray()), body)
+        }
+
+        private fun mix(key: ByteArray, nonce: ByteArray, text: ByteArray): ByteArray {
+            val enc = hmac(key, "enc".toByteArray())
+            for (i in text.indices step 32) {
+                val stream = hmac(enc, nonce, ByteBuffer.allocate(4).putInt(i / 32).array())
+                for (j in 0 until minOf(32, text.size - i)) text[i + j] = (text[i + j].toInt() xor stream[j].toInt()).toByte()
+            }
+            return text
+        }
+
         /** Gegenstueck zu seal() in pairing.html: 16 Byte Zufall, Inhalt, 32 Byte Pruefsumme. null, wenn sie nicht stimmt. */
         internal fun open(code: String, sealed: ByteArray): String? {
             if (sealed.size < 48) return null
@@ -101,14 +126,7 @@ class Pairing(
             val body = sealed.copyOf(sealed.size - 32)
             val tag = sealed.copyOfRange(sealed.size - 32, sealed.size)
             if (!MessageDigest.isEqual(tag, hmac(hmac(key, "mac".toByteArray()), body))) return null
-            val enc = hmac(key, "enc".toByteArray())
-            val nonce = body.copyOf(16)
-            val text = body.copyOfRange(16, body.size)
-            for (i in text.indices step 32) {
-                val stream = hmac(enc, nonce, ByteBuffer.allocate(4).putInt(i / 32).array())
-                for (j in 0 until minOf(32, text.size - i)) text[i + j] = (text[i + j].toInt() xor stream[j].toInt()).toByte()
-            }
-            return String(text)
+            return String(mix(key, body.copyOf(16), body.copyOfRange(16, body.size)))
         }
     }
 }

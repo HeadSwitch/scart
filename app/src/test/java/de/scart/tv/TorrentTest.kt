@@ -2,12 +2,17 @@ package de.scart.tv
 
 import android.net.Uri
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.media3.common.C
 import androidx.media3.datasource.DataSpec
 import de.scart.tv.data.Playable
 import de.scart.tv.data.TORRENT_MOVIE
 import de.scart.tv.data.TORRENT_SERIES
 import de.scart.tv.data.TorrentAccount
+import de.scart.tv.torrent.FeedItem
+import de.scart.tv.torrent.Feeds
 import de.scart.tv.torrent.Metainfo
 import de.scart.tv.torrent.TorrentCore
 import de.scart.tv.torrent.TorrentDataSource
@@ -84,6 +89,8 @@ class LocalEngine(swarm: Swarm, private val peers: () -> Unit = {}) : TorrentEng
     override fun metadata(magnet: String, seconds: Int, into: File): Boolean = core.metadata(magnet, seconds, into.parentFile!!)?.let { into.writeBytes(it) } != null
     override fun open(torrent: File, file: TorrentFile, folder: File, budget: Long) = core.open(torrent.readBytes(), file, folder, budget).also { this.budget = budget; peers() }
     override fun leave() = core.leave()
+    override fun page(url: String) = okhttp3.OkHttpClient().newCall(Request.Builder().url(url).build()).execute().use { it.body.string() }
+    override fun seenAs() = core.seenAs()
     override fun ready(at: Long, wait: Int): Long { check(); return core.ready(at, wait.toLong()) }
     /** Weiter ist fuer das Speichern noch nichts da. */
     @Volatile var most = Long.MAX_VALUE
@@ -147,7 +154,7 @@ class TorrentTest {
     @Test fun kommtInDieMediathekUndWiederWeg() = runBlocking {
         on()
         fake.torrentFile = fakeTorrent("Der General (1926)", "Der General (1926).mp4" to 700_000_000L, "cover.jpg" to 5L)
-        assertEquals("Der General (1926)", torrents.add(fake.server.url("/film.torrent").toString(), null))
+        assertEquals("Der General (1926)", torrents.add(fake.server.url("/film.torrent").toString(), null).name)
         torrents.add("", fakeTorrent("Les Vampires", "Les Vampires S01E01.mkv" to 5L, "Les Vampires S01E02.mkv" to 6L))
         lib.torrent.reload()
         val film = titles(TORRENT_MOVIE, 1).single().let { lib.dao.title(it.key)!! }
@@ -208,7 +215,7 @@ class TorrentTest {
         }
         // Als Magnet-Link hinzugefuegt, abgespielt aus der Mediathek.
         val link = "magnet:?xt=urn:btih:${Metainfo.read(torrent)!!.hash}&x.pe=127.0.0.1:${swarm.port(seeder)}"
-        runBlocking { assertEquals("Metropolis (1927)", torrents.add(link, null)) }
+        runBlocking { assertEquals("Metropolis (1927)", torrents.add(link, null).name) }
         val url = runBlocking { torrents.entries().single().url.toString() }
         val film = swarm.film
         val temp = fake.context.cacheDir.resolve("torrent")
@@ -258,6 +265,45 @@ class TorrentTest {
     }
 }
 
+/** Was das Handy tut: Stand holen, Knoepfe druecken. */
+class FakePhone(private val pairing: de.scart.tv.net.Pairing) {
+    private val http = OkHttpClient()
+    fun page() = http.newCall(Request.Builder().url(pairing.address + "state").build()).execute().use { org.json.JSONObject(de.scart.tv.net.Pairing.open(pairing.code, it.body.bytes())!!) }
+    fun send(button: String, text: String = "", file: ByteArray? = null): Int {
+        val body = "do=$button\ntext=$text\nfile=" + (file?.let { java.util.Base64.getEncoder().encodeToString(it) } ?: "")
+        return http.newCall(Request.Builder().url(pairing.address + "send").post(sealLikePhone(pairing.code, body).toRequestBody()).build()).execute().use { it.code }
+    }
+    fun buttons() = page().getJSONArray("buttons").let { a -> List(a.length()) { a.getJSONObject(it).run { getString("id") to getString("name") } } }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30], application = TestApp::class)
+class FeedTest {
+    private fun read(xml: String) = Feeds.read(xml.toByteArray())
+
+    @Test fun verschiedeneFeeds() {
+        val (name, items) = read("""<?xml version="1.0"?><!DOCTYPE rss><rss version="2.0" xmlns:torrent="http://xmlns.ezrss.it/0.1/" xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><title>Alte <b>Filme</b></title>
+            <item><title>Metropolis (1927)</title><link>https://filme.example.com/metropolis</link><enclosure url="https://filme.example.com/m.torrent" length="1400" type="application/x-bittorrent"/></item>
+            <item><title><![CDATA[Nosferatu & Co]]></title><link>magnet:?xt=urn:btih:abc&amp;dn=N</link><torrent:contentLength>77</torrent:contentLength></item>
+            <item><title>Faust</title><guid>https://filme.example.com/faust</guid><link>https://filme.example.com/faust.torrent?key=1</link></item>
+            <item><title>Der Golem</title><link>https://filme.example.com/golem</link><torznab:attr name="magneturl" value="magnet:?xt=urn:btih:def"/><torznab:attr name="size" value="5000000000"/></item>
+            <item><title>Nur ein Artikel</title><link>https://filme.example.com/artikel</link><enclosure url="https://filme.example.com/bild.jpg" length="5" type="image/jpeg"/></item>
+            </channel></rss>""")!!
+        assertEquals("Alte Filme", name)
+        assertEquals(listOf(
+            FeedItem("Metropolis (1927)", "https://filme.example.com/m.torrent", 1400), FeedItem("Nosferatu & Co", "magnet:?xt=urn:btih:abc&dn=N", 77),
+            FeedItem("Faust", "https://filme.example.com/faust.torrent?key=1", null), FeedItem("Der Golem", "magnet:?xt=urn:btih:def", 5_000_000_000),
+        ), items)
+        val atom = read("""<feed xmlns="http://www.w3.org/2005/Atom"><title>Atom</title><entry><title>Judex</title><link rel="enclosure" type="application/x-bittorrent" href="https://filme.example.com/judex"/></entry></feed>""")!!
+        assertEquals("Atom" to listOf(FeedItem("Judex", "https://filme.example.com/judex", null)), atom)
+        for (bad in listOf("", "<html><body>x</body></html>", "quatsch", "d4:infode")) assertNull(bad, read(bad))
+        // Ein paar Zeilen, aus denen beim Lesen Gigabyte wuerden.
+        val bomb = "<!DOCTYPE rss [<!ENTITY a \"" + "x".repeat(1000) + "\"><!ENTITY b \"" + "&a;".repeat(1000) + "\">]><rss><channel><title>" + "&b;".repeat(1000) + "</title></channel></rss>"
+        assertNull(read(bomb))
+        assertNull(Feeds.read(bomb.toByteArray(Charsets.UTF_16)))
+    }
+}
+
 class TorrentScreenTest : UiBase() {
     private fun shown(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
@@ -276,19 +322,29 @@ class TorrentScreenTest : UiBase() {
         until("an") { focused == "Torrents nutzen, an" && shown("Torrents gehen nur mit VPN") }
         shot("92-torrents-ohne-vpn")
         rule.runOnUiThread { fake.guard.setRoute(CountingRoute()) }
-        until("mit VPN") { shown("Noch nichts hinzugefügt") }
+        until("mit VPN") { !shown("Torrents gehen nur mit VPN") }
         press(DOWN)
-        assertEquals("Vom Handy hinzufügen", focused)
+        assertEquals("Torrent hinzufügen", focused)
         press(OK)
-        until("QR-Code") { app.welcome.pairing?.address != null && shown("Torrent hinzufügen") }
-        shot("93-torrents-handy")
-        val file = java.util.Base64.getEncoder().encodeToString(fakeTorrent("Metropolis (1927)", "Metropolis (1927).mp4" to 1_400_000_000L))
-        val pairing = app.welcome.pairing!!
-        fun send(text: String) = OkHttpClient().newCall(Request.Builder().url(pairing.address + "send").post(sealLikePhone(pairing.code, text).toRequestBody()).build()).execute().use { it.code to it.body.string() }
-        assertEquals(422 to "Bitte gib einen Link ein oder wähle eine Datei.", send("link=\nfile="))
-        assertEquals(422 to "Diesen Torrent kann Scart nicht lesen.", send("link=\nfile=aGFsbG8="))
-        assertEquals(200, send("link=\nfile=$file").first)
-        until("in der Liste") { shown("Metropolis (1927)") && shown("Videos: 1  ·  1,4 GB") }
+        until("QR-Code") { shown("Mit dem Handy scannen") && app.place.screen == Screen.TorrentAdd }
+        shot("93-torrent-hinzufuegen")
+        val phone = FakePhone(lastPairing())
+        assertEquals("Torrent hinzufügen", phone.page().getString("title"))
+        until("der Fernseher merkt es") { shown("Dein Handy ist verbunden") }
+        phone.send("send")
+        until("erklaert") { shown("Bitte gib einen Link ein oder wähle eine Datei.") && "Bitte gib" in phone.page().getString("problem") }
+        phone.send("send", file = "hallo".toByteArray())
+        until("unlesbar") { shown("Diesen Torrent kann Scart nicht lesen.") }
+        phone.send("send", file = fakeTorrent("Metropolis (1927)", "Metropolis (1927).mp4" to 1_400_000_000L))
+        until("gefunden") { focused == "Jetzt abspielen" && shown("Metropolis (1927)") && shown("Videos: 1  ·  1,4 GB") }
+        shot("93-torrent-gefunden")
+        assertEquals(listOf("play0" to "Am Fernseher abspielen", "again" to "Noch einen hinzufügen"), phone.buttons())
+        // Und vom Handy aus starten.
+        phone.send("play0")
+        until("spielt") { player.opened.lastOrNull()?.startsWith("https://torrent.invalid/") == true }
+        until("zurueck") { if (app.place.screen is Screen.Play) press(BACK); app.place.screen == Screen.TorrentAdd }
+        press(BACK)
+        until("Liste") { app.place.screen == Screen.TorrentSetup && shown("Metropolis (1927)") }
         runBlocking { torrents.add("", fakeTorrent("Nosferatu (1922)", "Nosferatu (1922).mkv" to 900_000_000L)); fake.library.torrent.reload() }
         press(DOWN)
         until("Eintrag") { "Mit OK entfernen" in focused }
@@ -297,6 +353,9 @@ class TorrentScreenTest : UiBase() {
         until("Bereich") { shown("Filme") && focused != "(kein Fokus)" }
         until("Titel") { press(DOWN); focused.startsWith("Metropolis") || focused.startsWith("Nosferatu") }
         shot("95-torrents-bereich")
+        press(UP)
+        until("Knopf zum Hinzufuegen") { focused == "Torrent hinzufügen" }
+        press(DOWN)
         press(OK)
         until("Filmseite") { focused.startsWith("Abspielen") }
         press(OK)
@@ -304,14 +363,73 @@ class TorrentScreenTest : UiBase() {
 
         press(BACK, BACK)
         rule.runOnUiThread { app.switch(Screen.TorrentSetup) }
-        until("wieder da") { focused == "Vom Handy hinzufügen" }
+        until("wieder da") { focused == "Torrent hinzufügen" }
         press(DOWN, OK)
         until("fragt nach") { "Zum Entfernen noch einmal" in focused }
         press(OK)
-        until("eins weg") { torrents.list.value.size == 1 && focused == "Vom Handy hinzufügen" }
+        until("eins weg") { torrents.list.value.size == 1 && focused == "Torrent hinzufügen" }
         press(UP, OK)
         until("fragt auch hier") { shown("Zum Ausschalten noch einmal drücken") }
         press(OK)
         until("aus") { focused == "Torrents nutzen, aus" && !torrents.part.ready && torrents.list.value.isEmpty() }
+    }
+
+    private fun lastPairing() = app.library.lastLineForTest!!.pairing
+
+    /** Magnet-Link und Feed, bedient am Fernseher. Dazu der Leak-Test. */
+    @Test fun feedSuchenUndLeakTest() {
+        val torrents = fake.library.torrents!!
+        val engine = object : TorrentEngine {
+            val go = java.util.concurrent.CountDownLatch(1)
+            override fun metadata(magnet: String, seconds: Int, into: File): Boolean {
+                go.await(20, java.util.concurrent.TimeUnit.SECONDS)
+                into.writeBytes(fakeTorrent("Nosferatu (1922)", "Nosferatu (1922).mkv" to 900_000_000L, "Bonus/Making of 1922.mkv" to 90_000_000L))
+                return true
+            }
+            override fun open(torrent: File, file: TorrentFile, folder: File, budget: Long) = File(folder, "x")
+            override fun ready(at: Long, wait: Int) = 0L
+            override fun have(at: Long) = 0L
+            override fun leave() = Unit
+            var other = false
+            override fun page(url: String) = OkHttpClient().newCall(Request.Builder().url(url).build()).execute().use { it.body.string() }.let { if (other) it.replace("203.0.113.7", "198.51.100.9") else it }
+            override fun seenAs() = listOf("203.0.113.7")
+            override fun status() = TorrentStatus(5, 0, 0, 0)
+            override fun close() = Unit
+        }
+        fake.startTorrents = { engine }
+        runBlocking {
+            fake.connected()
+            torrents.part.load {}
+            fake.guard.setRoute(CountingRoute())
+            fake.library.torrent.connect(TorrentAccount)
+        }
+        fake.torrentFile = """<rss><channel><title>Alte Filme</title><item><title>Nosferatu (1922)</title><link>magnet:?xt=urn:btih:${"a".repeat(40)}</link><size>990000000</size></item>
+            <item><title>Faust (1926)</title><link>magnet:?xt=urn:btih:${"b".repeat(40)}</link></item></channel></rss>""".toByteArray()
+        app.switch(Screen.Torrents)
+        show()
+        until("leer heisst gleich hinzufuegen") { shown("Mit dem Handy scannen") }
+        rule.onNodeWithTag(tr(R.string.add_link)).performTextReplacement(fake.server.url("/film.torrent").toString().replace("/film.torrent", "/feed"))
+        rule.onNodeWithTag(tr(R.string.add_link)).performImeAction()
+        until("Feed offen") { shown("Alte Filme") && focused.contains("Nosferatu (1922)") }
+        shot("93-feed")
+        assertEquals(1, torrents.feeds.value.size)
+        press(OK)
+        until("sucht") { shown("Suche den Film") && shown("Verbindungen: 5") }
+        shot("93-torrent-suche")
+        engine.go.countDown()
+        until("gefunden") { focused.startsWith("Abspielen: Nosferatu") }
+        assertEquals("nur Filme, kein Beiwerk ohne Namen", 2, torrents.list.value.single().videos.size)
+        assertEquals("ueberlebt einen Neustart", torrents.feeds.value, fake.library.prefs.torrentFeeds)
+
+        rule.runOnUiThread { app.switch(Screen.TorrentSetup) }
+        until("Seite") { focused == "Torrent hinzufügen" }
+        rule.runOnUiThread { app.open(Screen.TorrentLeak) }
+        until("kein Leak") { shown("Kein Leak") && shown("203.0.113.7") && shown("Beispielnetz") }
+        shot("93-leak-test")
+        until("fertig") { fake.library.dao.let { focused == "Noch einmal testen" } }
+        engine.other = true
+        until("neue Messung") { press(OK); shown("Verschiedene Adressen") && shown("198.51.100.9") }
+        rule.runOnUiThread { fake.guard.setRoute(null) }
+        until("ohne VPN") { press(OK); shown("Nicht gemessen") && shown("Torrents gehen nur mit VPN") }
     }
 }

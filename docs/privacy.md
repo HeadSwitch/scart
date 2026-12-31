@@ -13,8 +13,9 @@ plex.tv get it. Signing out of Scart deletes it.
 | Your own source (Xtream, M3U, EPG, WebDAV, TorBox, Real-Debrid, AllDebrid, Premiumize, Jellyfin, Emby, Plex) | While you use it | What you open there, and your IP address |
 | TMDB | Only if you enter your own key | Titles you focus on or open, daily trend requests and your IP address |
 | plex.tv | Only if you connect Plex: when you sign in, and when your server is no longer at its old address | Your Plex account, your IP address and the random number above |
-| Proton | Only when you press **Check connection** | The IP address you are asking about |
+| Proton | Only when you press **Check connection** or start the leak test for torrents | The IP address you are asking about |
 | Maven Central | Once, when you turn on torrents | That someone at your IP address downloads libtorrent4j |
+| The servers of your own RSS feeds | When you add or open a feed | The address of your VPN, and what is in the address of the feed |
 | Trackers and other people in a torrent, and Cloudflare if the torrent uses WebTorrent | Only with torrents turned on, while one of yours loads | The address of your VPN and which torrent it is |
 | Google | Only if you connect Google Drive: when you open Scart, and while a movie is saved to it or plays from it | Your Google account, your IP address, and the movies you save |
 | GitHub | When Scart starts, at most every six hours, or when you press **Check for updates**. Turn it off under **Settings > Update** | That someone at your IP address looks for updates |
@@ -41,7 +42,7 @@ part runs in a process of its own that is bound to the VPN before it opens its f
 That is stricter than the kill switch and does not depend on it.
 
 Everyone in a torrent can see the addresses of the others, so they see the one of your VPN. Scart does not pass on any part of a movie.
-The movie itself is deleted when you stop watching. Your list of torrents stays on the device until you remove it or turn torrents off.
+The movie itself is deleted when you stop watching. The addresses of your feeds are encrypted on the device. Your list of torrents stays on the device until you remove it or turn torrents off.
 
 ## Google Drive
 

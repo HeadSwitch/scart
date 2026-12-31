@@ -1,6 +1,5 @@
 package de.scart.tv.ui
 
-import android.util.Base64
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -31,7 +30,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -39,15 +37,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.scart.tv.R
 import de.scart.tv.data.TorrentAccount
-import de.scart.tv.msg
-import de.scart.tv.torrent.Metainfo
 import de.scart.tv.torrent.TorrentException
 import de.scart.tv.torrent.Torrents
 import de.scart.tv.tr
 import kotlinx.coroutines.launch
-
-/** So viel darf vom Handy kommen: eine .torrent-Datei als Base64, dazu etwas Luft. */
-private const val MOST = Metainfo.MAX / 3 * 4 + 64 * 1024
 
 /** Hier schaltet man Torrents ein. Erst dann kommt der Baustein dafuer auf das Geraet, und erst dann gibt es den Bereich im Menue. */
 @Composable
@@ -57,7 +50,6 @@ fun TorrentScreen(app: Ui) {
     val on = own.state.collectAsState().value.visible
     val list by torrents.list.collectAsState()
     val linked = torrents.vpn.collectAsState().value.linked
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val switch = remember { FocusRequester() }
     val add = remember { FocusRequester() }
@@ -78,32 +70,10 @@ fun TorrentScreen(app: Ui) {
     // Beim Zurueckkommen soll die Liste zeigen, was inzwischen fertig ist.
     LaunchedEffect(on) { if (on) torrents.entries() }
 
-    val phone = remember { arrayOfNulls<(Boolean) -> Unit>(1) }
-    val (pairing, setPhone) = rememberPhone(app, {
-        phoneForm(context, tr(R.string.torrent_form_title), tr(R.string.torrent_form_intro), listOf(
-            FormField("link", tr(R.string.torrent_link), tr(R.string.torrent_link_hint), "magnet:?xt=…", "text", needed = false),
-            FormField("file", tr(R.string.torrent_file), type = "file", needed = false),
-        ))
-    }, MOST) {
-        val link = it["link"].orEmpty()
-        val file = it["file"].orEmpty()
-        if (link.isEmpty() && file.isEmpty()) throw TorrentException(msg(R.string.torrent_nothing))
-        val content = if (file.isEmpty()) null else try {
-            Base64.decode(file, Base64.DEFAULT)
-        } catch (e: IllegalArgumentException) {
-            throw TorrentException(msg(R.string.torrent_bad), e)
-        }
-        torrents.add(link, content)
-        own.reload()
-        phone[0]?.invoke(false)
-    }
-    phone[0] = setPhone
-    LaunchedEffect(pairing == null) {
-        if (pairing != null) return@LaunchedEffect
+    LaunchedEffect(Unit) {
         app.claimFocus()
         if (on) add.requestFocus() else switch.requestFocus()
     }
-    if (pairing != null) return PhoneSteps(pairing, tr(R.string.torrent_form_title)) { setPhone(false) }
 
     fun toggle() {
         if (busy) return
@@ -165,12 +135,13 @@ fun TorrentScreen(app: Ui) {
                 if (cloud) Row(below) { Pill("Google Drive", { app.open(Screen.DriveSetup) }, icon = Icons.Save) }
                 return@Column
             }
-            val hint = if (sure) tr(R.string.torrent_off_sure) else if (!linked) tr(R.string.torrent_need_vpn) else if (list.isEmpty()) tr(R.string.torrent_none) else null
+            val hint = if (sure) tr(R.string.torrent_off_sure) else if (!linked) tr(R.string.torrent_need_vpn) else null
             if (hint != null) Txt(hint, below, color = if (sure || !linked) Paper else Dim, lines = 2, height = 20.sp)
             Row(below.focusRestorer(add).focusGroup(), Arrangement.spacedBy(10.dp)) {
-                Pill(tr(R.string.torrent_add), { setPhone(true) }, Modifier.focusRequester(add), Icons.Phone, onFocus = { sure = false; doomed = null })
+                Pill(tr(R.string.torrent_form_title), { app.open(Screen.TorrentAdd) }, Modifier.focusRequester(add), Icons.Phone, onFocus = { sure = false; doomed = null })
                 if (!linked) Pill(tr(R.string.vpn), { app.open(Screen.Vpn) }, icon = Icons.Shield)
                 Pill("Google Drive", { app.open(Screen.DriveSetup) }, icon = Icons.Save, onFocus = { sure = false; doomed = null })
+                if (linked) Pill(tr(R.string.leak_title), { app.open(Screen.TorrentLeak) }, icon = Icons.ShieldCheck, onFocus = { sure = false; doomed = null })
             }
             LazyColumn(Modifier.weight(1f)) {
                 items(list, { it.hash }) { e ->

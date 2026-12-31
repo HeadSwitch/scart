@@ -352,6 +352,12 @@ interface LibraryDao {
     @Query("SELECT * FROM Title t WHERE kind = :kind AND categoryId = :category AND $BEST_HERE AND $VISIBLE ORDER BY added DESC, key LIMIT :limit OFFSET :offset")
     suspend fun inCategory(kind: Int, category: String, limit: Int, offset: Int): List<Title>
 
+    @Query("SELECT * FROM Title WHERE path = :path LIMIT 1")
+    suspend fun titleAt(path: String): Title?
+
+    @Query("SELECT * FROM Episode WHERE path = :path LIMIT 1")
+    suspend fun episodeAt(path: String): Episode?
+
     @Query("SELECT * FROM Title t WHERE kind = :kind AND $BEST AND $VISIBLE ORDER BY added DESC, key LIMIT :limit OFFSET :offset")
     suspend fun newest(kind: Int, limit: Int, offset: Int): List<Title>
 

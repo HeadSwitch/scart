@@ -90,7 +90,7 @@ class ScartApp : Application(), SingletonImageLoader.Factory {
         val home = noBackupFilesDir.resolve("torrents")
         // Auch die Adresse einer .torrent-Datei leitet oft weiter, manchmal auf HTTP. Zugangsdaten stehen in keiner.
         val open = http.newBuilder().followSslRedirects(true).build()
-        Torrents(home, cacheDir.resolve("torrent"), open, guard, scope, TorrentPart(home.resolve("part"), http), { ServiceEngine(this, it) })
+        Torrents(home, cacheDir.resolve("torrent"), open, guard, scope, TorrentPart(home.resolve("part"), http), { ServiceEngine(this, it) }, shelf = prefs)
     }
 
     val library by lazy {

@@ -49,7 +49,16 @@ class Torrents(
     private val holes: () -> Boolean = { Hole.works(temp) },
     /** So viel muss fuer einen Film frei sein, der nicht ganz passt. */
     private val least: Long = 1_000_000_000,
+    /** Wo die Feeds des Nutzers stehen. In ihren Adressen steckt oft ein persoenlicher Schluessel. */
+    private val shelf: Shelf = object : Shelf { override var torrentFeeds = emptyList<Feed>() },
 ) {
+    interface Shelf {
+        var torrentFeeds: List<Feed>
+    }
+
+    private val _feeds = MutableStateFlow(shelf.torrentFeeds)
+    val feeds: StateFlow<List<Feed>> = _feeds
+
     class Entry(val hash: String, val name: String, val videos: List<TorrentFile>, internal val file: File) {
         val size get() = videos.sumOf { it.size }
     }
@@ -68,6 +77,9 @@ class Torrents(
     private val folder = File(home, "list")
     private val _list = MutableStateFlow<List<Entry>>(emptyList())
     val list: StateFlow<List<Entry>> = _list
+    private val _loaded = MutableStateFlow(false)
+    /** Vorher ist [list] nur leer, weil noch niemand nachgesehen hat. */
+    val loaded: StateFlow<Boolean> = _loaded
     private val _saving = MutableStateFlow<Map<String, Saving>>(emptyMap())
     /** Je Torrent, nur fuer die, die in Google Drive sollen. */
     val saving: StateFlow<Map<String, Saving>> = _saving
@@ -86,6 +98,7 @@ class Torrents(
     private fun read() {
         _list.value = folder.listFiles().orEmpty().filter { it.extension == "torrent" }.sortedByDescending { it.lastModified() }
             .mapNotNull { f -> Metainfo.read(f.readBytes())?.let { Entry(it.hash, it.name, it.videos, f) } }
+        _loaded.value = true
         _saving.update { old ->
             _list.value.mapNotNull { e ->
                 val n = Note.read(note(e.hash)) ?: return@mapNotNull null
@@ -101,11 +114,15 @@ class Torrents(
         _list.value.flatMap { e -> e.videos.map { DavEntry(url(e, it), it.path, false, it.size, e.file.lastModified()) } }
     }
 
-    private fun url(e: Entry, f: TorrentFile): HttpUrl =
+    internal fun url(e: Entry, f: TorrentFile): HttpUrl =
         TorrentAccount.base.newBuilder().addPathSegment(e.hash).apply { f.path.split('/').forEach(::addPathSegment) }.build()
 
-    /** Fuegt einen Torrent hinzu: Magnet-Link, Adresse einer .torrent-Datei oder deren Inhalt. Liefert den Namen. */
-    suspend fun add(link: String, content: ByteArray?): String = withContext(Dispatchers.IO) {
+    /** So viele Gegenstellen hat die Suche nach einem Magnet-Link bisher gefunden, null, wenn keine laeuft. */
+    private val _seeking = MutableStateFlow<Int?>(null)
+    val seeking: StateFlow<Int?> = _seeking
+
+    /** Fuegt einen Torrent hinzu: Magnet-Link, Adresse einer .torrent-Datei oder deren Inhalt. */
+    suspend fun add(link: String, content: ByteArray?): Entry = withContext(Dispatchers.IO) {
         folder.mkdirs()
         val bytes = content ?: if (link.startsWith("magnet:?", true)) magnet(link) else fetch(link)
         val meta = Metainfo.read(bytes) ?: throw TorrentException(msg(R.string.torrent_bad))
@@ -115,10 +132,27 @@ class Torrents(
         next.writeBytes(bytes)
         if (!next.renameTo(file)) throw TorrentException(msg(R.string.no_space))
         read()
-        meta.name
+        _list.value.first { it.hash == meta.hash }
     }
 
+    private fun keepFeeds(all: List<Feed>) {
+        shelf.torrentFeeds = all
+        _feeds.value = all
+    }
+
+    /** Holt einen Feed und merkt ihn sich. null, wenn unter [url] keiner steht. */
+    suspend fun feed(url: String): Pair<Feed, List<FeedItem>>? = withContext(Dispatchers.IO) {
+        val (name, items) = Feeds.read(fetch(url)) ?: return@withContext null
+        val feed = Feed(url, name.ifEmpty { url.toHttpUrlOrNull()?.host.orEmpty() })
+        synchronized(shelf) { keepFeeds((_feeds.value.filter { it.url != url } + feed).takeLast(MANY)) }
+        feed to items
+    }
+
+    fun dropFeed(feed: Feed) = synchronized(shelf) { keepFeeds(_feeds.value - feed) }
+
     private fun fetch(link: String): ByteArray {
+        // Auch die Suche nach Torrents geht nur ueber das VPN.
+        if (!guard.state.value.linked) throw TorrentException(msg(R.string.torrent_need_vpn))
         val url = link.toHttpUrlOrNull() ?: throw TorrentException(msg(R.string.torrent_bad))
         try {
             http.newCall(Request.Builder().url(url).build()).execute().use { r ->
@@ -134,13 +168,34 @@ class Torrents(
         }
     }
 
+    @Volatile private var seeker: TorrentEngine? = null
+
+    /** Bricht die Suche nach einem Magnet-Link ab. */
+    fun stopSeeking() {
+        scope.launch(Dispatchers.IO) { if (_seeking.value != null) seeker?.close() }
+    }
+
     private fun magnet(link: String): ByteArray = synchronized(lock) {
         stop()
         val into = File(folder, "magnet.neu")
         try {
-            launch().use { if (!it.metadata(link, 60, into)) throw TorrentException(msg(R.string.torrent_silent)) }
+            launch().also { seeker = it }.use { engine ->
+                _seeking.value = 0
+                val counting = scope.launch(Dispatchers.IO) {
+                    while (true) {
+                        _seeking.value = try { engine.status().peers } catch (e: IOException) { break }
+                        delay(500)
+                    }
+                }
+                try {
+                    if (!engine.metadata(link, 60, into)) throw TorrentException(msg(R.string.torrent_silent))
+                } finally {
+                    counting.cancel()
+                }
+            }
             into.readBytes()
         } finally {
+            _seeking.value = null
             into.delete()
         }
     }
@@ -160,7 +215,31 @@ class Torrents(
         }
         folder.deleteRecursively()
         part.remove()
+        synchronized(shelf) { keepFeeds(emptyList()) }
         read()
+    }
+
+    /**
+     * Fragt im Torrent-Teil selbst nach, unter welcher Adresse er im Netz erscheint. [found] bekommt den Inhalt von [url] und die Adressen, die
+     * andere melden, letztere bis zu [seconds] lang immer wieder. Laeuft gerade ein Film, wird er dafuer nicht angehalten.
+     */
+    suspend fun probe(url: String, seconds: Int, found: (String, List<String>) -> Unit) = withContext(Dispatchers.IO) {
+        val busy = synchronized(lock) { running?.engine }
+        val engine = busy ?: launch()
+        try {
+            val page = engine.page(url)
+            found(page, engine.seenAs())
+            for (i in 1..seconds) {
+                val seen = engine.seenAs()
+                if (seen.isNotEmpty()) {
+                    found(page, seen)
+                    if (i > 3) break
+                }
+                delay(1000)
+            }
+        } finally {
+            if (busy == null) engine.close()
+        }
     }
 
     // ---- Der laufende Film
@@ -416,6 +495,7 @@ class Torrents(
         const val RESERVE = 300_000_000L
         /** So viele Messungen zeigt die Kurve. */
         const val MINUTE = 60
+        private const val MANY = 20
         /** Mehr nimmt sich ein solcher Film nicht. */
         private const val MOST = 6_000_000_000L
 

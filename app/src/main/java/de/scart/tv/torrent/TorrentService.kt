@@ -11,9 +11,13 @@ import android.os.Process
 import android.system.Os
 import android.util.Base64
 import java.io.File
+import java.io.IOException
+import java.net.Proxy
 import java.security.KeyStore
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /**
  * Der Torrent-Teil in einem eigenen Prozess. Sein Baustein oeffnet Verbindungen an [de.scart.tv.net.Guard] vorbei, deshalb gilt hier eine
@@ -79,6 +83,17 @@ class TorrentService : Service() {
         override fun ready(at: Long, wait: Int) = running().ready(at, wait.toLong())
 
         override fun have(at: Long) = running().have(at)
+
+        override fun page(url: String): String = try {
+            running()
+            // Ein eigener Zugang ohne [de.scart.tv.net.Guard]: Hier soll sich zeigen, wohin dieser Prozess von selbst geht.
+            OkHttpClient.Builder().proxy(Proxy.NO_PROXY).callTimeout(15, TimeUnit.SECONDS).build()
+                .newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body.string() else "" }
+        } catch (e: IOException) {
+            ""
+        }
+
+        override fun seenAs() = running().seenAs().toTypedArray()
 
         override fun leave() = running().leave()
 

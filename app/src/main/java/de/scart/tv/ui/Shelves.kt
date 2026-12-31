@@ -202,9 +202,13 @@ fun ShelfScreen(
         Column(Modifier.fillMaxSize().arrive()) {
             Box(Modifier.fillMaxWidth().height(262.dp).padding(start = Rail + 12.dp, bottom = 12.dp), Alignment.BottomStart) {
                 m.hero.value?.let { if (it.title.kind == LIVE) LiveInfo(app.library, it.title) else HeroInfo(it) }
-                if (app.place.screen == Screen.Live) {
-                    Pill(tr(R.string.tv_guide), { app.open(Screen.Guide) },
-                        Modifier.align(Alignment.BottomEnd).padding(end = Edge, bottom = 4.dp).focusRequester(m.guideButton))
+                val button = when (app.place.screen) {
+                    Screen.Live -> tr(R.string.tv_guide) to Screen.Guide
+                    Screen.Torrents -> tr(R.string.torrent_form_title) to Screen.TorrentAdd
+                    else -> null
+                }
+                button?.let { (name, to) ->
+                    Pill(name, { app.open(to) }, Modifier.align(Alignment.BottomEnd).padding(end = Edge, bottom = 4.dp).focusRequester(m.guideButton))
                 }
             }
             val density = LocalDensity.current
@@ -280,7 +284,7 @@ private fun ShelfRow(app: Ui, m: ShelfMemory, shelf: Shelf, first: Boolean, onMe
                 // Beim Betreten der Ansicht: gemerkte Kachel, sonst die erste.
                 if (start) LaunchedEffect(Unit) { if (app.claimFocus()) focus.requestFocus() }
                 var mod: Modifier = Modifier.focusRequester(focus)
-                if (first && app.place.screen == Screen.Live) mod = mod.focusProperties { up = m.guideButton }
+                if (first && (app.place.screen == Screen.Live || app.place.screen == Screen.Torrents)) mod = mod.focusProperties { up = m.guideButton }
                 if (t.title.key == anchor) mod = mod.focusRequester(firstItem)
                 val onFocus = {
                     m.focus = here

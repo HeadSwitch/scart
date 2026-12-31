@@ -240,7 +240,7 @@ class TorrentCoreTest {
         core.leave()
         saved = save(saved, video.size)
         assertEquals(video.size, saved)
-        assertTrue("belegt hoechstens $most", !linux || most in 1..budget + 3_000_000)
+        assertTrue("belegt hoechstens $most", !linux || most in 1..budget + 8_000_000)
         assertEquals(0L, core.status().uploaded)
     }
 

@@ -152,6 +152,15 @@ fun OwnScreen(app: Ui, own: OwnMedia) {
     }
     val version by own.version.collectAsState()
     LaunchedEffect(Unit) { own.refreshIfOld() }
+    // Noch nichts da: Dann ist Hinzufuegen das Einzige, was man hier wollen kann.
+    val torrents = lib.torrents
+    if (own.storage == Storage.Torrent && torrents != null && !LocalProfile.current.kids) {
+        val loaded by torrents.loaded.collectAsState()
+        if (!loaded) return
+        // Nur einmal entschieden: Was gerade gefunden wurde, soll stehen bleiben, bis man selbst weitergeht.
+        var adding by remember { mutableStateOf(torrents.list.value.isEmpty()) }
+        if (adding) return TorrentAddScreen(app) { adding = false }
+    }
     val kinds = listOf(own.storage.movie, own.storage.series)
     val going by remember(own) { lib.dao.continueWatching(kinds) }.collectAsState(null)
     val g = going

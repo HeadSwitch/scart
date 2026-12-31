@@ -8,6 +8,9 @@ interface ITorrent {
     String open(String torrent, String path, long size, String folder, long budget);
     long ready(long at, int wait);
     long have(long at);
+    /** Holt eine Seite aus diesem Prozess, also auf demselben Weg wie die Torrents. Leer, wenn es nicht ging. */
+    String page(String url);
+    String[] seenAs();
     void leave();
     long[] status();
     /** Beendet den Prozess. Danach laeuft nichts mehr weiter. */

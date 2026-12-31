@@ -50,6 +50,7 @@ private val PHONE = mapOf(
     "pick" to R.string.phone_pick, "pick_text" to R.string.phone_pick_text, "pick_button" to R.string.phone_pick_button,
     "speak_title" to R.string.phone_speak_title, "speak_intro" to R.string.phone_speak_intro, "speak_hint" to R.string.search_hint,
     "speak_send" to R.string.speak_send,
+    "copy" to R.string.phone_copy,
     "lists" to R.string.lists, "link_intro" to R.string.phone_link_intro, "link_m3u" to R.string.phone_link_m3u,
     "link_m3u_text" to R.string.phone_link_m3u_text, "link_epg" to R.string.phone_link_epg, "link_epg_text" to R.string.phone_link_epg_text,
 )

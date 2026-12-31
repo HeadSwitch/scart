@@ -18,6 +18,12 @@ android {
         targetSdk = 34
         versionCode = number
         versionName = "1.$number"
+        // Ein Zugang zu Google Drive, der dieser Fassung beiliegt. Er steht nur in den Gradle-Einstellungen des Rechners, der baut, nie im Repo:
+        //   scart.google.id=...apps.googleusercontent.com
+        //   scart.google.secret=...
+        // Ohne ihn legt jeder seinen eigenen an, durch die Einrichtung fuehrt Scart.
+        for ((field, name) in listOf("GOOGLE_ID" to "scart.google.id", "GOOGLE_SECRET" to "scart.google.secret"))
+            buildConfigField("String", field, "\"${providers.gradleProperty(name).getOrElse("")}\"")
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
     buildTypes {
@@ -42,6 +48,7 @@ android {
     buildFeatures {
         compose = true
         aidl = true
+        buildConfig = true
     }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true

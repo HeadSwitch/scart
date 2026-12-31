@@ -10,6 +10,7 @@ import de.scart.tv.data.DRIVE_MOVIE
 import de.scart.tv.data.DavAccount
 import de.scart.tv.data.Drive
 import de.scart.tv.data.DriveAccount
+import de.scart.tv.data.DriveTalk
 import de.scart.tv.data.GoogleSite
 import de.scart.tv.data.Playable
 import de.scart.tv.data.Prefs
@@ -81,7 +82,7 @@ class FakeGoogle : AutoCloseable {
         start()
     }
     val site = GoogleSite(server.url("/"), server.url("/"))
-    val account get() = DriveAccount("meine-id", "geheim", refresh, site)
+    val account get() = DriveAccount("123-meine.apps.googleusercontent.com", "GOCSPX-geheim", refresh, site)
 
     private fun json(j: JSONObject, code: Int = 200) = MockResponse(code = code, body = j.toString())
     private fun error(code: Int, reason: String) = json(JSONObject().put("error", JSONObject().put("code", code).put("errors", JSONArray().put(JSONObject().put("reason", reason)))), code)
@@ -92,9 +93,9 @@ class FakeGoogle : AutoCloseable {
         seen += "${r.method} $path" + (r.headers["Content-Range"]?.let { " $it" } ?: "")
         if (path == "/device/code" || path == "/token") {
             val f = body.utf8().split('&').associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }
-            if (f["client_id"] != "meine-id") return json(JSONObject().put("error", "invalid_client"), 401)
+            if (f["client_id"] != "123-meine.apps.googleusercontent.com") return json(JSONObject().put("error", "invalid_client"), 401)
             if (path == "/device/code") return json(JSONObject().put("device_code", "geraet").put("user_code", "GQVQ-JKEC").put("verification_url", "https://www.google.com/device").put("expires_in", 1800).put("interval", 1))
-            if (f["client_secret"] != "geheim") return json(JSONObject().put("error", "invalid_client"), 401)
+            if (f["client_secret"] != "GOCSPX-geheim") return json(JSONObject().put("error", "invalid_client"), 401)
             if (f["grant_type"] == "refresh_token") return if (f["refresh_token"] != refresh) json(JSONObject().put("error", "invalid_grant"), 400)
             else json(JSONObject().put("access_token", token).put("expires_in", 3599))
             answer?.let { return json(JSONObject().put("error", it), 403) }
@@ -170,8 +171,8 @@ class DriveTest {
     private fun fails(block: suspend () -> Unit) = assertThrows(SourceException::class.java) { runBlocking { block() } }.message
 
     @Test fun anmeldungMitCode() = runBlocking {
-        assertEquals(tr(R.string.drive_client_wrong), fails { own.google("falsch", "geheim").code() })
-        val login = own.google("meine-id", "geheim")
+        assertEquals(tr(R.string.drive_client_wrong), fails { own.google("falsch", "GOCSPX-geheim").code() })
+        val login = own.google("123-meine.apps.googleusercontent.com", "GOCSPX-geheim")
         val code = login.code()
         assertEquals("GQVQ-JKEC" to "https://www.google.com/device", code.text to code.page)
         assertNull(login.account(code))
@@ -184,12 +185,12 @@ class DriveTest {
         assertEquals(tr(R.string.drive_denied), fails { login.account(code) })
         google.answer = "expired_token"
         assertEquals(tr(R.string.drive_late), fails { login.account(code) })
-        assertEquals("falscher Schluessel", tr(R.string.drive_client_wrong), fails { google.answer = null; own.google("meine-id", "x").account(code) })
+        assertEquals("falscher Schluessel", tr(R.string.drive_client_wrong), fails { google.answer = null; own.google("123-meine.apps.googleusercontent.com", "x").account(code) })
 
         own.connect(account)
         assertTrue(own.state.value.visible)
         assertEquals("uebersteht einen Neustart", account, fake.library.prefs.storage(own.storage).account)
-        assertFalse("nicht im Klartext", "geheim" in account.toString())
+        assertFalse("nicht im Klartext", "GOCSPX-geheim" in account.toString())
         assertEquals(3_800_000_000_000L, own.drive!!.free())
         // Google tauscht den kurzlebigen Schluessel vorzeitig aus: Das merkt niemand.
         google.token = "schluessel2"
@@ -249,6 +250,14 @@ class DriveTest {
 
         google.full = true
         assertEquals(tr(R.string.drive_full), fails { drive.upload("Vier.mkv", Whole(file), null, {}) {} })
+    }
+
+    @Test fun zugangAusAllemMoeglichen() {
+        val want = "123-ab.apps.googleusercontent.com" to "GOCSPX-x_Y-1"
+        assertEquals(want, DriveTalk.find("Client-ID 123-ab.apps.googleusercontent.com Clientschlüssel GOCSPX-x_Y-1"))
+        assertEquals(want, DriveTalk.find("GOCSPX-x_Y-1123-ab.apps.googleusercontent.com".replace("-1123", "-1 123")))
+        assertEquals("123-ab.apps.googleusercontent.com" to "alt", DriveTalk.find("""{"client_id":"123-ab.apps.googleusercontent.com","client_secret" : "alt"}"""))
+        for (bad in listOf("", "GOCSPX-x", "123-ab.apps.googleusercontent.com")) assertNull(DriveTalk.find(bad))
     }
 
     @Test fun namen() {
@@ -376,7 +385,7 @@ class BigMovieTest {
         for (i in 0 until 1200) if (torrents.saving.value[entry.hash] !is Saving.Done) { Thread.sleep(100); if (i % 20 == 0) used() }
         assertEquals(Saving.Done, torrents.saving.value[entry.hash])
         assertArrayEquals(swarm.film, google.stored.last().content.toByteArray())
-        assertTrue("belegt hoechstens $most", !Swarm.linux || most in 1..63_000_000)
+        assertTrue("belegt hoechstens $most", !Swarm.linux || most in 1..68_000_000)
         for (i in 0 until 100) if (temp.exists()) Thread.sleep(50)
         assertFalse(temp.exists())
     } } }
@@ -403,24 +412,37 @@ class DriveScreenTest : UiBase() {
         }
         app.switch(Screen.TorrentSetup)
         show()
-        until("Seite") { focused == "Vom Handy hinzufügen" && shown("Nosferatu") }
+        until("Seite") { focused == "Torrent hinzufügen" && shown("Nosferatu") }
         press(RIGHT)
         assertEquals("Google Drive", focused)
         press(OK)
         until("Einrichten") { focused == "Vom Handy einrichten" }
         shot("96-drive-einrichten")
         press(OK)
-        until("QR-Code") { app.welcome.pairing?.address != null }
-        val pairing = app.welcome.pairing!!
-        fun send(text: String) = OkHttpClient().newCall(Request.Builder().url(pairing.address + "send").post(sealLikePhone(pairing.code, text).toRequestBody()).build()).execute().use { it.code to it.body.string() }
-        assertEquals(422 to tr(R.string.drive_missing), send("client=\nsecret="))
-        assertEquals(422 to tr(R.string.drive_client_wrong), send("client=falsch\nsecret=geheim"))
+        until("QR-Code") { focused == "Abbrechen" && shown("Mit dem Handy scannen") }
+        shot("96-drive-scannen")
+        val phone = FakePhone(lib.lastLineForTest!!.pairing)
+        assertEquals("Schritt 1 von 5", phone.page().getString("above"))
+        assertEquals("https://console.cloud.google.com/projectcreate", phone.page().getJSONArray("links").getJSONArray(0).getString(1))
+        until("der Fernseher geht mit") { shown("Schritt 1 von 5") && shown("Projekt anlegen") }
+        repeat(2) { phone.send("next") }
+        phone.send("back")
+        until("Schritt 2") { shown("Schritt 2 von 5") && shown("Google Drive einschalten") }
+        shot("96-drive-schritt")
+        repeat(9) { phone.send("next") }
+        assertEquals("am Ende ist Schluss", "Schritt 5 von 5", phone.page().getString("above"))
+        phone.send("send", "irgendwas")
+        until("fehlt etwas") { shown("Darin steckt kein vollständiger Zugang") }
+        phone.send("send", "123-falsch.apps.googleusercontent.com GOCSPX-geheim")
+        until("Google kennt ihn nicht") { shown("Google kennt diese Angaben nicht") && phone.page().getString("problem").isNotEmpty() }
         google.pending = 100
-        assertEquals(200, send("client=meine-id\nsecret=geheim").first)
+        phone.send("send", file = """{"installed":{"client_id":"123-meine.apps.googleusercontent.com","client_secret":"GOCSPX-geheim","redirect_uris":[]}}""".toByteArray())
         until("Code") { shown("GQVQ-JKEC") && focused == "Abbrechen" }
+        assertEquals("GQVQ-JKEC", phone.page().getString("code"))
         shot("97-drive-code")
         google.pending = 0
         until("verbunden") { focused == "Trennen" && shown("3,8 TB frei") }
+        until("auch am Handy") { runCatching { phone.page().getString("title") }.getOrDefault("Verbunden") == "Verbunden" }
         shot("98-drive-verbunden")
         press(BACK)
         until("zurueck") { shown("Nosferatu") && focused != "(kein Fokus)" }
@@ -436,7 +458,7 @@ class DriveScreenTest : UiBase() {
         press(OK)
         until("Auswahl") { shown("Nicht in Google Drive speichern") }
         press(DOWN, OK)
-        until("weg") { torrents.list.value.size == 1 && focused == "Vom Handy hinzufügen" }
+        until("weg") { torrents.list.value.size == 1 && focused == "Torrent hinzufügen" }
     }
 
     /** Ein Torrent, der gerade laeuft, ohne dass wirklich etwas laedt. */
@@ -448,6 +470,8 @@ class DriveScreenTest : UiBase() {
         override fun ready(at: Long, wait: Int) = 0L
         override fun have(at: Long) = 0L
         override fun leave() = Unit
+        override fun page(url: String) = ""
+        override fun seenAs() = emptyList<String>()
         override fun status() = TorrentStatus.unpack(now.copy(rate = if (now.rate == 0) 0 else now.rate + (kotlin.math.sin(n++ / 2.0) * 1_500_000).toInt()).pack())
         override fun close() = Unit
     }

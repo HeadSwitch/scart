@@ -140,7 +140,12 @@ Scart can play movies from torrents right on your device, for example old movies
 **Settings > Torrents**. Scart then downloads an extra part of about 6 MB.
 
 - **Needed:** a connected VPN, and Fire OS 7 or Android 9 and later.
-- **Add:** choose **Add from your phone**, scan the QR code, and paste a magnet link or choose a .torrent file. There is no search in Scart.
+- **Add:** open **Torrents** in the menu and scan the QR code. Paste a magnet link on your phone, and Scart starts looking right away. TV and phone
+  show the same thing: how many connections there are, what was found, and a button to play it. You can also choose a .torrent file, or type the
+  link on your TV. On Fire TV, the Fire TV app on your phone works as a keyboard for that.
+- **Feeds:** paste the address of an RSS feed into the same field. Scart remembers it and shows what is in it, and you choose what to add. Nothing
+  loads by itself, and Scart comes without any feeds.
+- **Leak test:** under **Settings > Torrents**. Scart asks from inside the torrent part which address it appears under and compares it with your VPN.
 - **Watch:** your torrents get their own menu section. Scart loads the parts you are about to see first, so skipping ahead works too.
 - **Space:** Scart deletes a movie when you stop watching. If it is too big for your device, Scart only keeps the part around where you are and
   deletes what you have seen. That needs 1 GB of free space. If you skip far back, that part has to load again.
@@ -155,16 +160,11 @@ Only load what you are allowed to. Scart does not pass on any part of a movie, b
 Scart can put a movie into your Google Drive while you watch it. After that it has its own menu section and plays from there.
 
 Google wants every app to have its own access. You create yours once, it is free and takes about five minutes. Open **Settings > Torrents >
-Google Drive > Set up from your phone**, scan the QR code and follow the steps on the page:
+Google Drive > Set up from your phone** and scan the QR code. Your phone then shows one step at a time, with a button straight to the right page at
+Google. It is easier on a computer: open the address on your TV there and enter the code next to it.
 
-1. Open [Google Cloud](https://console.cloud.google.com/apis/library/drive.googleapis.com) and create a project, for example Scart.
-2. Press **Enable** on the page **Google Drive API**.
-3. Open **Google Auth Platform**, press **Get started** and fill in the form. Choose **External** as the audience.
-4. Under **Audience**, press **Publish app**. Otherwise you have to sign in again every 7 days.
-5. Under **Clients**, create a client of the type **TVs and Limited Input devices**.
-6. Copy the client ID and the client secret into the fields and send them.
-
-Your TV then shows a code. Enter it at google.com/device and allow access. If Google says the app is not verified, you can continue: it is your own.
+At the end you paste the client ID and the client secret into one field, or choose the JSON file from Google. Your phone then shows a code for
+google.com/device. If Google says the app is not verified, you can continue: it is your own.
 
 To save a movie, press OK on a torrent in the list and choose **Save to Google Drive**. It starts when you play it.
 

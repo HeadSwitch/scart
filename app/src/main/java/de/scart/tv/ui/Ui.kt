@@ -111,6 +111,8 @@ sealed interface Screen {
     data object OwnSetup : Screen
     data object TorrentSetup : Screen
     data object DriveSetup : Screen
+    data object TorrentAdd : Screen
+    data object TorrentLeak : Screen
     /** "Wer schaut?" */
     data object Profiles : Screen
     data object ProfileSetup : Screen
@@ -341,6 +343,8 @@ fun ScartRoot(app: Ui) {
                 Screen.OwnSetup -> OwnSetupScreen(app)
                 Screen.TorrentSetup -> TorrentScreen(app)
                 Screen.DriveSetup -> DriveScreen(app)
+                Screen.TorrentAdd -> TorrentAddScreen(app)
+                Screen.TorrentLeak -> LeakScreen(app)
                 Screen.Profiles -> ProfileChooser(app, all, start = false)
                 Screen.ProfileSetup -> ProfileSetupScreen(app, all)
                 Screen.Skins -> SkinsScreen(app)

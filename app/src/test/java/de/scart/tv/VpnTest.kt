@@ -156,8 +156,10 @@ class VpnTest {
         val hits = File("src/main/java/de/scart/tv").walk().filter { it.extension == "kt" && it.parentFile!!.name != "net" }
             .flatMap { f -> finds(f.readText()).map { "${f.name}: ${it.trim()}" } }.toList()
         assertEquals(
-            listOf("ScartApp.kt: guard.protect(OkHttpClient.Builder())", "ScartApp.kt: override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context)"),
-            hits,
+            listOf("ScartApp.kt: guard.protect(OkHttpClient.Builder())", "ScartApp.kt: override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context)",
+                // Der Leak-Test. Er soll gerade zeigen, wohin der Torrent-Prozess von selbst geht, und der ist fest ans VPN gebunden (PrivacyTest).
+                "TorrentService.kt: OkHttpClient.Builder().proxy(Proxy.NO_PROXY).callTimeout(15, TimeUnit.SECONDS).build()"),
+            hits.sorted(),
         )
         assertTrue(".serviceLoaderEnabled(false)" in File("src/main/java/de/scart/tv/ScartApp.kt").readText())
         // Gegenprobe: Die Regel schlaegt an.
