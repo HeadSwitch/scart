@@ -2,7 +2,10 @@ package de.scart.tv.torrent
 
 import de.scart.tv.Language
 import de.scart.tv.R
+import de.scart.tv.Msg
 import de.scart.tv.data.DavEntry
+import de.scart.tv.data.Drive
+import de.scart.tv.data.SourceException
 import de.scart.tv.data.TorrentAccount
 import de.scart.tv.msg
 import de.scart.tv.net.Guard
@@ -11,8 +14,11 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
@@ -20,6 +26,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
 
 /**
  * Die Torrents, die jemand hinzugefuegt hat, und der eine, der gerade laeuft. Gespeichert wird nur das Verzeichnis jedes Torrents. Der Film
@@ -41,9 +50,23 @@ class Torrents(
         val size get() = videos.sumOf { it.size }
     }
 
+    /** Wie es um das Speichern in Google Drive steht. */
+    sealed interface Saving {
+        /** Vorgemerkt: Es beginnt beim naechsten Abspielen, oder es geht dann weiter. */
+        data object Waiting : Saving
+        data class Running(val percent: Int) : Saving
+        data object Done : Saving
+        data class Failed(val text: Msg) : Saving {
+            val message get() = text.toString()
+        }
+    }
+
     private val folder = File(home, "list")
     private val _list = MutableStateFlow<List<Entry>>(emptyList())
     val list: StateFlow<List<Entry>> = _list
+    private val _saving = MutableStateFlow<Map<String, Saving>>(emptyMap())
+    /** Je Torrent, nur fuer die, die in Google Drive sollen. */
+    val saving: StateFlow<Map<String, Saving>> = _saving
     private val _status = MutableStateFlow<TorrentStatus?>(null)
     /** Nur, solange der Player auf Daten wartet. */
     val status: StateFlow<TorrentStatus?> = _status
@@ -53,6 +76,13 @@ class Torrents(
     private fun read() {
         _list.value = folder.listFiles().orEmpty().filter { it.extension == "torrent" }.sortedByDescending { it.lastModified() }
             .mapNotNull { f -> Metainfo.read(f.readBytes())?.let { Entry(it.hash, it.name, it.videos, f) } }
+        _saving.update { old ->
+            _list.value.mapNotNull { e ->
+                val n = Note.read(note(e.hash)) ?: return@mapNotNull null
+                val now = old[e.hash]
+                e.hash to if (now is Saving.Running || now is Saving.Failed) now else if (e.videos.all { it.path in n.done }) Saving.Done else Saving.Waiting
+            }.toMap()
+        }
     }
 
     /** Alle Videos als Dateien eines Speichers, damit sie sich einsortieren wie die aus der Cloud. */
@@ -108,6 +138,7 @@ class Torrents(
     suspend fun remove(entry: Entry) = withContext(Dispatchers.IO) {
         synchronized(lock) { if (running?.hash == entry.hash) stop() }
         entry.file.delete()
+        note(entry.hash).delete()
         read()
     }
 
@@ -124,10 +155,14 @@ class Torrents(
 
     // ---- Der laufende Film
 
-    private class Running(val url: String, val hash: String, val engine: TorrentEngine, val file: File, val size: Long)
+    private class Running(val url: String, val hash: String, val engine: TorrentEngine, val file: File, val what: TorrentFile) {
+        val size get() = what.size
+        /** Speichert den Film nebenbei in Google Drive. */
+        var saver: Job? = null
+    }
 
     private val lock = Any()
-    private var running: Running? = null
+    @Volatile private var running: Running? = null
     /** Zu welchem Film die Dateien in [temp] gehoeren. Bricht das VPN kurz weg, geht es damit weiter. */
     private var kept: String? = null
     @Volatile private var wanted: String? = null
@@ -139,6 +174,7 @@ class Torrents(
     }
 
     private fun stop() {
+        running?.saver?.cancel()
         running?.engine?.close()
         running = null
         _status.value = null
@@ -149,11 +185,121 @@ class Torrents(
         wanted = url
         scope.launch(Dispatchers.IO) {
             synchronized(lock) {
-                if (running != null && running?.url != wanted) stop()
-                if (kept != null && kept != wanted) {
-                    temp.deleteRecursively()
-                    kept = null
+                val r = running
+                // Nach dem Schauen darf das Speichern noch zu Ende gehen. Ein anderer Torrent hat Vorrang.
+                if (r != null && r.url != wanted && !(wanted == null && r.saver?.isActive == true)) stop()
+                tidy()
+            }
+        }
+    }
+
+    private fun tidy() {
+        if (running != null || kept == null || kept == wanted) return
+        temp.deleteRecursively()
+        kept = null
+    }
+
+    // ---- Speichern in Google Drive
+
+    /** Was dazu gespeichert ist: welche Videos schon oben sind, und wo ein angefangenes weitergeht. */
+    private class Note(val done: Set<String>, val sessions: Map<String, String>) {
+        fun write(to: File) {
+            val next = File(to.path + ".neu")
+            next.writeText(JSONObject().put("done", JSONArray(done.toList())).put("sessions", JSONObject(sessions)).toString())
+            next.renameTo(to)
+        }
+
+        companion object {
+            fun read(from: File): Note? = if (!from.exists()) null else try {
+                val j = JSONObject(from.readText())
+                val s = j.getJSONObject("sessions")
+                Note(j.getJSONArray("done").let { a -> List(a.length(), a::getString) }.toSet(), s.keys().asSequence().associateWith(s::getString))
+            } catch (e: JSONException) {
+                Note(emptySet(), emptyMap())
+            }
+        }
+    }
+
+    private fun note(hash: String) = File(folder, "$hash.drive")
+    private var drive: () -> Drive? = { null }
+    private var saved: () -> Unit = {}
+
+    /** [drive] ist null, solange nichts verbunden ist. [saved] kommt, sobald wieder ein Film oben ist. */
+    fun saveTo(drive: () -> Drive?, saved: () -> Unit) {
+        this.drive = drive
+        this.saved = saved
+    }
+
+    /** Merkt einen Torrent fuers Speichern vor oder nimmt ihn wieder heraus. Was schon in Drive liegt, bleibt dort. */
+    suspend fun setSaving(entry: Entry, on: Boolean) = withContext(Dispatchers.IO) {
+        if (on) Note(emptySet(), emptyMap()).write(note(entry.hash)) else note(entry.hash).delete()
+        _saving.update { it - entry.hash }
+        read()
+        synchronized(lock) {
+            val r = running?.takeIf { it.hash == entry.hash } ?: return@synchronized
+            if (on) save(r) else r.saver?.cancel()
+        }
+        Unit
+    }
+
+    /** Laeuft neben dem Player her und nimmt nur, was fuer ihn schon geladen ist. */
+    private fun save(r: Running) {
+        val to = drive() ?: return
+        if (r.saver?.isActive == true) return
+        val note = note(r.hash)
+        val known = Note.read(note) ?: return
+        if (r.what.path in known.done) return
+        fun change(block: (Note) -> Note) = synchronized(note.path.intern()) { Note.read(note)?.let { block(it).write(note) } }
+        fun show(s: Saving) = _saving.update { if (r.hash in it) it + (r.hash to s) else it }
+        r.saver = scope.launch(Dispatchers.IO) {
+            var end: Saving = Saving.Waiting
+            var broken = false
+            try {
+                show(Saving.Running(0))
+                to.upload(Drive.name(r.what.path), Growing(r), known.sessions[r.what.path], { s -> change { Note(it.done, it.sessions + (r.what.path to s)) } }) {
+                    show(Saving.Running((it * 100 / r.size).toInt()))
                 }
+                change { Note(it.done + r.what.path, it.sessions - r.what.path) }
+                end = Saving.Done
+                saved()
+            } catch (e: SourceException) {
+                end = Saving.Failed(e.text)
+            } catch (e: TorrentException) {
+                // Das VPN ist weg, oder etwas anderes laeuft. Beim naechsten Abspielen geht es weiter.
+                broken = true
+            } finally {
+                show(end)
+                synchronized(lock) {
+                    r.saver = null
+                    if (running === r && (broken || wanted != r.url)) stop()
+                    tidy()
+                }
+                read()
+            }
+        }
+    }
+
+    private inner class Growing(private val r: Running) : Drive.Supply {
+        override val file get() = r.file
+        override val size get() = r.size
+
+        override suspend fun ready(at: Long, count: Long) {
+            var since = System.nanoTime()
+            var before = -1L
+            while (true) {
+                if (running !== r) throw TorrentException(msg(R.string.torrent_stopped))
+                // Wartet der Zuschauer, gehoert ihm die ganze Leitung.
+                if (_status.value == null) {
+                    val n = r.engine.have(at)
+                    if (n >= count) return
+                    if (n != before) {
+                        before = n
+                        since = System.nanoTime()
+                    }
+                    // Schaut niemand mehr und kommt auch nichts mehr, ist es sinnlos.
+                    if (wanted == null && (System.nanoTime() - since) / 1_000_000 > patience * 4) throw TorrentException(msg(R.string.torrent_nobody))
+                }
+                delay(400)
             }
         }
     }
@@ -181,7 +327,10 @@ class Torrents(
         kept = url
         val engine = launch()
         return try {
-            Running(url, hash, engine, engine.open(meta, file, temp), file.size).also { running = it }
+            Running(url, hash, engine, engine.open(meta, file, temp), file).also {
+                running = it
+                save(it)
+            }
         } catch (e: IOException) {
             engine.close()
             throw e
@@ -231,7 +380,11 @@ class Torrents(
         fun handles(url: String) = url.startsWith(TorrentAccount.base.toString())
 
         /** Groesse zum Lesen, etwa "1,4 GB". */
-        fun bytes(n: Long): String = if (n >= 1_000_000_000) "%.1f GB".format(Language.locale, n / 1e9) else "%.0f MB".format(Language.locale, n / 1e6)
+        fun bytes(n: Long): String = when {
+            n >= 1_000_000_000_000 -> "%.1f TB".format(Language.locale, n / 1e12)
+            n >= 1_000_000_000 -> "%.1f GB".format(Language.locale, n / 1e9)
+            else -> "%.0f MB".format(Language.locale, n / 1e6)
+        }
 
         /** Tempo, etwa "2,3 MB". */
         fun rate(n: Int): String = "%.1f MB".format(Language.locale, n / 1e6)

@@ -25,6 +25,8 @@ interface TorrentEngine : Closeable {
     fun metadata(magnet: String, seconds: Int, into: File): Boolean
     fun open(torrent: File, file: TorrentFile, folder: File): File
     fun ready(at: Long, wait: Int): Long
+    /** Wie [ready], aber ohne zu warten und ohne die Reihenfolge zu aendern. */
+    fun have(at: Long): Long
     fun status(): TorrentStatus
 }
 
@@ -78,6 +80,8 @@ class ServiceEngine(private val context: Context, library: File) : TorrentEngine
     override fun open(torrent: File, file: TorrentFile, folder: File) = File(ask { open(torrent.path, file.path, file.size, folder.path) })
 
     override fun ready(at: Long, wait: Int) = ask { ready(at, wait) }
+
+    override fun have(at: Long) = ask { have(at) }
 
     override fun status() = ask { status() }.let { TorrentStatus(it[0].toInt(), it[1].toInt(), it[2], it[3], it[4] == 1L) }
 

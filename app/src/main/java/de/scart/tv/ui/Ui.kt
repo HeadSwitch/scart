@@ -107,8 +107,10 @@ sealed interface Screen {
     data object Debrid : Screen
     data object Server : Screen
     data object Torrents : Screen
+    data object Drive : Screen
     data object OwnSetup : Screen
     data object TorrentSetup : Screen
+    data object DriveSetup : Screen
     /** "Wer schaut?" */
     data object Profiles : Screen
     data object ProfileSetup : Screen
@@ -126,7 +128,7 @@ sealed interface Screen {
  * ist es oft dasselbe Bild, das sonst blinken wuerde. Im Player laeuft Video, dort blendet nichts.
  */
 private val Screen.arrives get() = this is Screen.Play || this is Screen.Detail ||
-    this in listOf(Screen.Home, Screen.Movies, Screen.Series, Screen.Live, Screen.Own, Screen.Debrid, Screen.Server, Screen.Torrents)
+    this in listOf(Screen.Home, Screen.Movies, Screen.Series, Screen.Live, Screen.Own, Screen.Debrid, Screen.Server, Screen.Torrents, Screen.Drive)
 
 /** Wie weit das Menue offen ist, 0 bis 1. */
 val LocalSlide = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
@@ -252,6 +254,7 @@ private val MENU = listOf(
     MenuItem(Screen.Debrid, null, Icons.Cloud),
     MenuItem(Screen.Server, null, Icons.Server),
     MenuItem(Screen.Torrents, null, Icons.Swarm),
+    MenuItem(Screen.Drive, null, Icons.Save),
     MenuItem(Screen.Favorites, R.string.favorites, Icons.Heart),
     MenuItem(Screen.Profiles, R.string.profiles, Icons.Person),
     MenuItem(Screen.Vpn, R.string.vpn, Icons.Shield),
@@ -334,9 +337,10 @@ fun ScartRoot(app: Ui) {
                 Screen.Update -> UpdateScreen(app)
                 Screen.Categories -> CategoriesScreen(app)
                 Screen.Lists -> ListsScreen(app)
-                Screen.Own, Screen.Debrid, Screen.Server, Screen.Torrents -> OwnScreen(app, app.library.behind(s)!!)
+                Screen.Own, Screen.Debrid, Screen.Server, Screen.Torrents, Screen.Drive -> OwnScreen(app, app.library.behind(s)!!)
                 Screen.OwnSetup -> OwnSetupScreen(app)
                 Screen.TorrentSetup -> TorrentScreen(app)
+                Screen.DriveSetup -> DriveScreen(app)
                 Screen.Profiles -> ProfileChooser(app, all, start = false)
                 Screen.ProfileSetup -> ProfileSetupScreen(app, all)
                 Screen.Skins -> SkinsScreen(app)
@@ -399,7 +403,8 @@ private fun SideMenu(app: Ui, progress: State<Float>, several: Boolean, open: (S
         val items = MENU.filter {
             app.library.behind(it.screen).let { own -> own == null || own in areas } && (it.screen != Screen.Profiles || several) && open(it.screen)
         }
-        // Mit allen Bereichen wird es in der Hoehe eng, dann ruecken sie etwas zusammen.
+        // Mit allen Bereichen wird es in der Hoehe eng, dann ruecken sie etwas zusammen und werden flacher.
+        val tall = if (items.size > 12) 34.dp else 40.dp
         Column(Modifier.fillMaxHeight().padding(start = 20.dp), Arrangement.spacedBy(if (items.size > 11) 2.dp else if (items.size > 10) 4.dp else 8.dp, Alignment.CenterVertically)) {
             items.forEach { item ->
                 if (item === items.find { it.screen in LOWER }) Spacer(Modifier.height(16.dp))
@@ -408,7 +413,7 @@ private fun SideMenu(app: Ui, progress: State<Float>, several: Boolean, open: (S
                     { app.switch(item.screen) },
                     (if (selected) Modifier.focusRequester(app.menu) else Modifier)
                         // Nur so breit wie sichtbar: Reicht die Flaeche unter die Poster, fuehrt "Links" nicht mehr hierher.
-                        .width(lerp(40.dp, MenuWide, p)).height(40.dp).semantics { contentDescription = item.name(app.library) },
+                        .width(lerp(40.dp, MenuWide, p)).height(tall).semantics { contentDescription = item.name(app.library) },
                 ) { focused ->
                     val fg = if (focused || selected) Paper else Color(0xFFB4B4BB)
                     Row(

@@ -72,10 +72,15 @@ fun phonePage(context: Context, page: Int, ready: Map<String, String> = emptyMap
 class FormField(val id: String, val label: String, val hint: String = "", val example: String = "", val type: String = "text", val needed: Boolean = true)
 
 /** Eine Seite fuers Handy mit beliebigen Feldern, dazu auf Wunsch ein Link. */
-fun phoneForm(context: Context, title: String, intro: String, fields: List<FormField>, link: Pair<String, String>? = null): ByteArray {
+fun phoneForm(
+    context: Context, title: String, intro: String, fields: List<FormField>, link: Pair<String, String>? = null,
+    /** Was vorher zu tun ist, der Reihe nach. */
+    steps: List<String> = emptyList(),
+): ByteArray {
     fun safe(text: String) = TextUtils.htmlEncode(text)
     return phonePage(context, R.raw.form, mapOf(
         "form_title" to safe(title), "form_intro" to safe(intro),
+        "form_steps" to if (steps.isEmpty()) "" else steps.joinToString("", "<ol>", "</ol>") { "<li>${safe(it)}</li>" },
         "form_link" to link?.let { (name, url) -> "<a href=\"${safe(url)}\" target=\"_blank\" rel=\"noopener noreferrer\">${safe(name)}</a>" }.orEmpty(),
         "form_fields" to fields.joinToString("\n") { f ->
             val hint = if (f.hint.isEmpty()) "" else "<small>${safe(f.hint)}</small>"

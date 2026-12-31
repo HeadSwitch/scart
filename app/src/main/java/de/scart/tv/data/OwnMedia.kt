@@ -31,7 +31,9 @@ enum class Storage(
     /** Jellyfin, Emby oder Plex. Dort setzt [ServerAccount.mark] die Schluessel. */
     Server(SERVER_MOVIE, SERVER_SERIES, "", R.string.loading_debrid, R.string.debrid_failed, R.string.login_wrong, R.string.server_expired),
     /** Aus Torrents, siehe [de.scart.tv.torrent.Torrents]. Eingeschaltet werden sie auf einer eigenen Seite. */
-    Torrent(TORRENT_MOVIE, TORRENT_SERIES, "t", R.string.loading_debrid, R.string.debrid_failed, R.string.login_wrong, R.string.dav_refused);
+    Torrent(TORRENT_MOVIE, TORRENT_SERIES, "t", R.string.loading_debrid, R.string.debrid_failed, R.string.login_wrong, R.string.dav_refused),
+    /** Was Scart in Google Drive gespeichert hat, siehe [Drive]. */
+    Drive(DRIVE_MOVIE, DRIVE_SERIES, "g", R.string.loading_debrid, R.string.debrid_failed, R.string.drive_expired, R.string.drive_expired);
 
     companion object {
         /** Die Speicher, mit denen man sich verbindet. */
@@ -79,6 +81,13 @@ class OwnMedia(
     /** Der verbundene Medienserver, null bei den anderen Speichern und solange der Bereich aus ist. */
     val server get() = _state.value.takeIf { it.visible }?.let { (it.account as? ServerAccount)?.let { a -> MediaServer(http, a) } }
 
+    /** Zugriff auf Google Drive, null, solange nichts verbunden ist. */
+    val drive get() = _state.value.takeIf { it.visible }?.let { (it.account as? DriveAccount)?.let { a -> Drive(http, a) } }
+
+    /** Anmeldung bei Google. Nur Tests melden sich woanders an. */
+    fun google(client: String, secret: String) = DriveLogin(http, client, secret, googleSite)
+    internal var googleSite = GoogleSite()
+
     suspend fun signIn(kind: ServerKind, address: HttpUrl, user: String, pass: String) =
         connect(MediaServer.signIn(http, kind, address, user, pass, prefs.serverDevice()))
 
@@ -95,6 +104,7 @@ class OwnMedia(
             when (account) {
                 is DavAccount -> Dav(http, account, storage).check()
                 is ServerAccount -> MediaServer(http, account).check()
+                is DriveAccount -> Drive(http, account).free()
                 TorrentAccount -> Unit
             }
         } catch (e: Exception) {
@@ -138,6 +148,7 @@ class OwnMedia(
                 when (account) {
                     is DavAccount -> load(account)
                     is ServerAccount -> load(account)
+                    is DriveAccount -> store(Drive(http, account).videos())
                     TorrentAccount -> store(library.torrents?.entries().orEmpty())
                 }
                 saved.sync = now()

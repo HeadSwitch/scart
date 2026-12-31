@@ -33,6 +33,8 @@ class PrivacyTest {
             "raw.githubusercontent.com",
             // Der Zusatz fuer Torrents, erst wenn jemand sie einschaltet. "torrent.invalid" gibt es nicht, so heissen Filme aus Torrents in der App.
             "repo1.maven.org", "torrent.invalid",
+            // Google Drive, nur mit dem Zugang, den der Nutzer selbst angelegt hat. Der letzte ist ein Link auf der Seite fuers Handy.
+            "oauth2.googleapis.com", "www.googleapis.com", "console.cloud.google.com",
             // Links auf den Seiten fuers Handy.
             "account.protonvpn.com", "mullvad.net", "www.themoviedb.org", "real-debrid.com", "alldebrid.com", "www.premiumize.me",
             // Beispiele in Eingabefeldern und Namensraeume.

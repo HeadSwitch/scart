@@ -1,8 +1,11 @@
 package de.scart.tv.ui
 
 import android.util.Base64
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -55,12 +59,24 @@ fun TorrentScreen(app: Ui) {
     val linked = torrents.vpn.collectAsState().value.linked
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val switch = remember { FocusRequester() }
+    val add = remember { FocusRequester() }
     var note by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var sure by remember { mutableStateOf(false) }
     var doomed by remember { mutableStateOf<String?>(null) }
-    val switch = remember { FocusRequester() }
-    val add = remember { FocusRequester() }
+    val cloud = app.library.drive.state.collectAsState().value.visible
+    val saving by torrents.saving.collectAsState()
+    var picked by remember { mutableStateOf<Torrents.Entry?>(null) }
+    val rows = remember { HashMap<String, FocusRequester>() }
+    /** Wohin der Fokus zurueckgeht, wenn die Optionen zugehen. */
+    var left by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(picked) {
+        val p = picked
+        if (p != null) left = p.hash else if (rows.isNotEmpty() && on) runCatching { (rows[left] ?: add).requestFocus() }
+    }
+    // Beim Zurueckkommen soll die Liste zeigen, was inzwischen fertig ist.
+    LaunchedEffect(on) { if (on) torrents.entries() }
 
     val phone = remember { arrayOfNulls<(Boolean) -> Unit>(1) }
     val (pairing, setPhone) = rememberPhone(app, {
@@ -120,6 +136,7 @@ fun TorrentScreen(app: Ui) {
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     Row(
         Modifier.fillMaxSize().padding(start = Rail + 12.dp, end = Edge), Arrangement.spacedBy(56.dp), Alignment.CenterVertically,
     ) {
@@ -144,33 +161,68 @@ fun TorrentScreen(app: Ui) {
             if (!on) {
                 val size = torrents.part.megabytes
                 Txt(note ?: if (size == null) tr(R.string.torrent_unsupported) else tr(R.string.torrent_part, size), below, color = if (note == null) Dim else Paper, lines = 2, height = 20.sp)
+                // Trennen muss auch ohne Torrents gehen.
+                if (cloud) Row(below) { Pill("Google Drive", { app.open(Screen.DriveSetup) }, icon = Icons.Save) }
                 return@Column
             }
             val hint = if (sure) tr(R.string.torrent_off_sure) else if (!linked) tr(R.string.torrent_need_vpn) else if (list.isEmpty()) tr(R.string.torrent_none) else null
             if (hint != null) Txt(hint, below, color = if (sure || !linked) Paper else Dim, lines = 2, height = 20.sp)
-            Row(below, Arrangement.spacedBy(10.dp)) {
+            Row(below.focusRestorer(add).focusGroup(), Arrangement.spacedBy(10.dp)) {
                 Pill(tr(R.string.torrent_add), { setPhone(true) }, Modifier.focusRequester(add), Icons.Phone, onFocus = { sure = false; doomed = null })
                 if (!linked) Pill(tr(R.string.vpn), { app.open(Screen.Vpn) }, icon = Icons.Shield)
+                Pill("Google Drive", { app.open(Screen.DriveSetup) }, icon = Icons.Save, onFocus = { sure = false; doomed = null })
             }
             LazyColumn(Modifier.weight(1f)) {
                 items(list, { it.hash }) { e ->
-                    val text = tr(if (doomed == e.hash) R.string.torrent_delete_sure else R.string.torrent_delete)
+                    val text = tr(if (doomed == e.hash) R.string.torrent_delete_sure else if (cloud) R.string.torrent_options else R.string.torrent_delete)
+                    val state = saving[e.hash]?.takeIf { cloud }
                     Target({
-                        if (doomed != e.hash) doomed = e.hash else scope.launch {
+                        if (cloud) picked = e else if (doomed != e.hash) doomed = e.hash else scope.launch {
                             add.requestFocus()
                             torrents.remove(e)
                             own.reload()
                         }
-                    }, Modifier.fillMaxWidth().height(58.dp).semantics { contentDescription = e.name + ", " + text }, onFocus = { if (doomed != e.hash) doomed = null }) { focused ->
+                    }, Modifier.fillMaxWidth().height(58.dp).focusRequester(rows.getOrPut(e.hash) { FocusRequester() }).semantics { contentDescription = e.name + ", " + text }, onFocus = { if (doomed != e.hash) doomed = null }) { focused ->
                         Row(
                             Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(if (focused) Color.White.copy(alpha = .16f) else Color.Transparent).padding(horizontal = 18.dp),
                             Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                                 Txt(e.name, size = 15.sp, weight = FontWeight.Medium)
-                                Txt(tr(R.string.torrent_entry, e.videos.size, Torrents.bytes(e.size)), size = 12.sp, color = Dim)
+                                Txt(
+                                    when (state) {
+                                        null -> tr(R.string.torrent_entry, e.videos.size, Torrents.bytes(e.size))
+                                        Torrents.Saving.Waiting -> tr(R.string.torrent_saving_waiting)
+                                        is Torrents.Saving.Running -> tr(R.string.torrent_saving, state.percent)
+                                        Torrents.Saving.Done -> tr(R.string.torrent_saved)
+                                        is Torrents.Saving.Failed -> state.message
+                                    },
+                                    size = 12.sp, color = Dim,
+                                )
                             }
                             if (focused) Txt(text, size = 12.sp, color = if (doomed == e.hash) Paper else Dim)
+                        }
+                    }
+                }
+            }
+        }
+    }
+        picked?.let { e ->
+            BackHandler { picked = null }
+            val marked = e.hash in saving
+            Box(Modifier.align(Alignment.CenterEnd)) {
+                ChoicePanel(
+                    e.name, listOf(
+                        if (marked) PanelRow(tr(R.string.torrent_save_stop)) else PanelRow(tr(R.string.torrent_save), tr(R.string.torrent_save_note)),
+                        PanelRow(tr(R.string.torrent_remove), tr(R.string.torrent_remove_note)),
+                    ), -1,
+                ) {
+                    if (it == 1) left = null
+                    picked = null
+                    scope.launch {
+                        if (it == 0) torrents.setSaving(e, !marked) else {
+                            torrents.remove(e)
+                            own.reload()
                         }
                     }
                 }

@@ -203,6 +203,7 @@ class Prefs(context: Context, private val crypto: Crypto) {
             get() = secret(accountKey)?.let { text ->
                 if (accountKey == SERVER) return@let ServerAccount.load(text)
                 if (accountKey == TORRENT) return@let TorrentAccount
+                if (accountKey == DRIVE) return@let DriveAccount.load(text)
                 val a = JSONArray(text)
                 DavAccount.parse(a.getString(0), a.getString(1), a.getString(2))
             }
@@ -211,6 +212,7 @@ class Prefs(context: Context, private val crypto: Crypto) {
                 is DavAccount -> JSONArray(listOf(v.base.toString(), v.user, v.pass)).toString()
                 is ServerAccount -> v.save()
                 TorrentAccount -> "ja"
+                is DriveAccount -> v.save()
             })
     }
 
@@ -231,6 +233,7 @@ class Prefs(context: Context, private val crypto: Crypto) {
         Storage.Debrid -> Saved("debridOn", "debridSync", "debrid")
         Storage.Server -> Saved("serverOn", "serverSync", SERVER)
         Storage.Torrent -> Saved("torrentOn", "torrentSync", TORRENT)
+        Storage.Drive -> Saved("driveOn", "driveSync", DRIVE)
     }
 
     /** Abmelden. VPN und Kill-Switch bleiben, sonst waere die naechste Anmeldung ungeschuetzt. */
@@ -238,6 +241,7 @@ class Prefs(context: Context, private val crypto: Crypto) {
         .remove("dav").remove("ownOn").remove("ownSync").remove("debrid").remove("debridOn").remove("debridSync")
         .remove(SERVER).remove("serverOn").remove("serverSync").remove("serverProfile").remove("serverDevice")
         .remove(TORRENT).remove("torrentOn").remove("torrentSync")
+        .remove(DRIVE).remove("driveOn").remove("driveSync")
         .remove("m3u").remove("epg").remove("epgOffer").remove("listKey").remove("listFormat").remove("listSync").remove("guideSync").apply()
 
     /** Ist der Schluessel weg oder der Eintrag beschaedigt, gilt das Geraet als nicht eingerichtet. */
@@ -252,6 +256,7 @@ class Prefs(context: Context, private val crypto: Crypto) {
     private companion object {
         const val SERVER = "server"
         const val TORRENT = "torrent"
+        const val DRIVE = "drive"
     }
 
     private fun putSecret(name: String, value: String?) {

@@ -434,7 +434,9 @@ class Playback(val player: Player, private val library: Library, private val sco
 
     private fun Throwable.torrent() = generateSequence(this) { it.cause }.take(8).firstNotNullOfOrNull { it as? TorrentException }
 
-    private fun message(e: PlaybackException) = e.torrent()?.message ?: if (e.isNoVpn()) tr(R.string.no_vpn) else when (e.errorCode) {
+    private fun Throwable.source() = generateSequence(this) { it.cause }.take(8).firstNotNullOfOrNull { it as? SourceException }
+
+    private fun message(e: PlaybackException) = e.torrent()?.message ?: e.source()?.message ?: if (e.isNoVpn()) tr(R.string.no_vpn) else when (e.errorCode) {
         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> tr(if (live) R.string.player_blocked_channel else R.string.player_blocked_title)
         in 2000..2999 -> tr(R.string.player_lost)
         in 4000..4999 -> tr(R.string.player_format)

@@ -32,6 +32,9 @@ const val SERVER_SERIES = 8
 /** Aus Torrents, die jemand selbst hinzugefuegt hat. */
 const val TORRENT_MOVIE = 9
 const val TORRENT_SERIES = 10
+/** In Google Drive gespeicherte Torrents. */
+const val DRIVE_MOVIE = 11
+const val DRIVE_SERIES = 12
 
 /**
  * Film, Serie oder Sender. [key] ist bei der Quelle "m", "s" oder "l" plus deren Nummer, bei eigenen Medien

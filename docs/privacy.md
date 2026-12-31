@@ -16,6 +16,7 @@ plex.tv get it. Signing out of Scart deletes it.
 | Proton | Only when you press **Check connection** | The IP address you are asking about |
 | Maven Central | Once, when you turn on torrents | That someone at your IP address downloads libtorrent4j |
 | Trackers and other people in a torrent, and Cloudflare if the torrent uses WebTorrent | Only with torrents turned on, while one of yours loads | The address of your VPN and which torrent it is |
+| Google | Only if you connect Google Drive: when you open Scart, and while a movie is saved to it or plays from it | Your Google account, your IP address, and the movies you save |
 | GitHub | When Scart starts, at most every six hours, or when you press **Check for updates**. Turn it off under **Settings > Update** | That someone at your IP address looks for updates |
 
 With a VPN, all of them see the address of the VPN instead of yours.
@@ -41,6 +42,12 @@ That is stricter than the kill switch and does not depend on it.
 
 Everyone in a torrent can see the addresses of the others, so they see the one of your VPN. Scart does not pass on any part of a movie.
 The movie itself is deleted when you stop watching. Your list of torrents stays on the device until you remove it or turn torrents off.
+
+## Google Drive
+
+Scart has no access of its own at Google. You create one in your own Google Cloud project, and it only leaves your device to sign in to Google. Scart
+asks for the right `drive.file`: it can see and change only the files it put into your Drive itself. The keys are encrypted on your device,
+and disconnecting deletes them there. To end the access at Google as well, remove it on your Google account page under third-party access.
 
 ## Voice search
 

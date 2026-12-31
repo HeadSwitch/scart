@@ -119,6 +119,7 @@ fun Storage.title(state: OwnMedia.State) = when (this) {
     Storage.Debrid -> state.account?.service ?: "Debrid"
     Storage.Server -> state.account?.service ?: tr(R.string.server)
     Storage.Torrent -> tr(R.string.torrents)
+    Storage.Drive -> "Google Drive"
 }
 
 val Storage.icon get() = when (this) {
@@ -126,6 +127,7 @@ val Storage.icon get() = when (this) {
     Storage.Debrid -> Icons.Cloud
     Storage.Server -> Icons.Server
     Storage.Torrent -> Icons.Swarm
+    Storage.Drive -> Icons.Save
 }
 
 val Storage.screen get() = when (this) {
@@ -133,6 +135,7 @@ val Storage.screen get() = when (this) {
     Storage.Debrid -> Screen.Debrid
     Storage.Server -> Screen.Server
     Storage.Torrent -> Screen.Torrents
+    Storage.Drive -> Screen.Drive
 }
 
 /** Filme und Serien aus einem eigenen Speicher. */
@@ -145,6 +148,7 @@ fun OwnScreen(app: Ui, own: OwnMedia) {
         Storage.Debrid -> tr(R.string.debrid_empty, own.storage.title(own.state.value))
         Storage.Server -> tr(R.string.server_empty)
         Storage.Torrent -> tr(R.string.torrent_empty)
+        Storage.Drive -> tr(R.string.drive_empty)
     }
     val version by own.version.collectAsState()
     LaunchedEffect(Unit) { own.refreshIfOld() }

@@ -40,6 +40,9 @@ sealed interface OwnAccount {
 
     /** Die Anfrage samt Anmeldung. */
     fun sign(r: Request): Request
+
+    /** Schickt sie ab. Nur Google Drive muss dafuer vorher manchmal einen neuen Schluessel holen. */
+    fun proceed(chain: Interceptor.Chain, r: Request): Response = chain.proceed(sign(r))
 }
 
 /** Steht fuer die Sammlung aus Torrents. Diesen Rechner gibt es nicht, ".invalid" ist dafuer reserviert. */
@@ -92,7 +95,7 @@ class DavAuth : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val r = chain.request()
         if (r.header("Authorization") != null) return chain.proceed(r)
-        return chain.proceed(accounts.values.firstOrNull { it.covers(r.url) }?.sign(r) ?: r)
+        return accounts.values.firstOrNull { it.covers(r.url) }?.proceed(chain, r) ?: chain.proceed(r)
     }
 }
 

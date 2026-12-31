@@ -83,6 +83,9 @@ class LocalEngine(swarm: Swarm, private val peers: () -> Unit = {}) : TorrentEng
     override fun metadata(magnet: String, seconds: Int, into: File): Boolean = core.metadata(magnet, seconds, into.parentFile!!)?.let { into.writeBytes(it) } != null
     override fun open(torrent: File, file: TorrentFile, folder: File) = core.open(torrent.readBytes(), file, folder).also { peers() }
     override fun ready(at: Long, wait: Int): Long { check(); return core.ready(at, wait.toLong()) }
+    /** Weiter ist fuer das Speichern noch nichts da. */
+    @Volatile var most = Long.MAX_VALUE
+    override fun have(at: Long): Long { check(); return minOf(core.have(at), most - at).coerceAtLeast(0) }
     override fun status(): TorrentStatus { check(); return core.status() }
     override fun close() = core.close()
 }

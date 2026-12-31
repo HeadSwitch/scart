@@ -146,3 +146,26 @@ Scart can play movies from torrents right on your device, for example old movies
 - **It takes long to start:** few people may be offering the movie, or your VPN blocks torrents. Try another server.
 
 Only load what you are allowed to. Scart does not pass on any part of a movie, but you are responsible for what you download.
+
+### Save torrents to Google Drive
+
+Scart can put a movie into your Google Drive while you watch it. After that it has its own menu section and plays from there.
+
+Google wants every app to have its own access. You create yours once, it is free and takes about five minutes. Open **Settings > Torrents >
+Google Drive > Set up from your phone**, scan the QR code and follow the steps on the page:
+
+1. Open [Google Cloud](https://console.cloud.google.com/apis/library/drive.googleapis.com) and create a project, for example Scart.
+2. Press **Enable** on the page **Google Drive API**.
+3. Open **Google Auth Platform**, press **Get started** and fill in the form. Choose **External** as the audience.
+4. Under **Audience**, press **Publish app**. Otherwise you have to sign in again every 7 days.
+5. Under **Clients**, create a client of the type **TVs and Limited Input devices**.
+6. Copy the client ID and the client secret into the fields and send them.
+
+Your TV then shows a code. Enter it at google.com/device and allow access. If Google says the app is not verified, you can continue: it is your own.
+
+To save a movie, press OK on a torrent in the list and choose **Save to Google Drive**. It starts when you play it.
+
+- What you watch always comes first. Uploading only uses parts that are already loaded.
+- When you stop watching, saving goes on as long as Scart is running.
+- If the connection drops, saving continues at the same place the next time you play the movie. Google keeps an unfinished upload for a week.
+- Of a torrent with several videos, Scart saves the ones you play.

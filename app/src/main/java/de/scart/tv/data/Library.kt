@@ -78,7 +78,13 @@ class Library(
     val server = OwnMedia(Storage.Server, this, db, http, davAuth, prefs, scope, now)
     /** Selbst hinzugefuegte Torrents. */
     val torrent = OwnMedia(Storage.Torrent, this, db, http, davAuth, prefs, scope, now)
-    val storages = listOf(own, debrid, server, torrent)
+    /** Was davon in Google Drive liegt. */
+    val drive = OwnMedia(Storage.Drive, this, db, http, davAuth, prefs, scope, now)
+    val storages = listOf(own, debrid, server, torrent, drive)
+
+    init {
+        torrents?.saveTo({ drive.drive }) { scope.launch { drive.reload() } }
+    }
 
     /** Eigene M3U-Liste und eigene Programmdaten. */
     val lists = Lists(this, db, http, prefs, scope, now, app.cacheDir.resolve("listen"), home)

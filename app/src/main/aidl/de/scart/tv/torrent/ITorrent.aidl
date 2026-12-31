@@ -7,6 +7,7 @@ interface ITorrent {
     boolean metadata(String magnet, int seconds, String into);
     String open(String torrent, String path, long size, String folder);
     long ready(long at, int wait);
+    long have(long at);
     long[] status();
     /** Beendet den Prozess. Danach laeuft nichts mehr weiter. */
     void quit();

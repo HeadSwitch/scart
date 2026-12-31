@@ -135,6 +135,16 @@ class TorrentCore(tune: (SettingsPack) -> Unit = {}) {
         return minOf(size, (p + 1) * pieceSize - from) - at
     }
 
+    /** Wie [ready], aber ohne zu warten und ohne die Reihenfolge zu aendern. */
+    fun have(at: Long): Long {
+        val h = handle ?: return 0
+        if (at !in 0 until size) return 0
+        val first = piece(at)
+        var p = first
+        while (p <= piece(size - 1) && p - first < AHEAD && h.havePiece(p)) p++
+        return if (p == first) 0 else minOf(size, p * pieceSize - from) - at
+    }
+
     /** Die naechsten Teile ab [first] zuerst. Beim Spulen verfallen die Wuensche von vorher. */
     @Synchronized private fun focus(first: Int) {
         val h = handle ?: return

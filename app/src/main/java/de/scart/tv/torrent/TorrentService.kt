@@ -78,6 +78,8 @@ class TorrentService : Service() {
 
         override fun ready(at: Long, wait: Int) = running().ready(at, wait.toLong())
 
+        override fun have(at: Long) = running().have(at)
+
         override fun status() = running().status().run { longArrayOf(peers.toLong(), rate.toLong(), done, uploaded, if (checking) 1 else 0) }
 
         override fun quit() = die()
