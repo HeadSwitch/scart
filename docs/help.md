@@ -142,7 +142,10 @@ Scart can play movies from torrents right on your device, for example old movies
 - **Needed:** a connected VPN, and Fire OS 7 or Android 9 and later.
 - **Add:** choose **Add from your phone**, scan the QR code, and paste a magnet link or choose a .torrent file. There is no search in Scart.
 - **Watch:** your torrents get their own menu section. Scart loads the parts you are about to see first, so skipping ahead works too.
-- **Space:** the movie has to fit on your device while you watch. Scart deletes it afterwards.
+- **Space:** Scart deletes a movie when you stop watching. If it is too big for your device, Scart only keeps the part around where you are and
+  deletes what you have seen. That needs 1 GB of free space. If you skip far back, that part has to load again.
+- **See how it is doing:** press Up or Down while the movie plays. You see the speed of the last minute, how many seeders and connections there
+  are, which parts are on your device, how far it has loaded ahead, and how much is already in Google Drive.
 - **It takes long to start:** few people may be offering the movie, or your VPN blocks torrents. Try another server.
 
 Only load what you are allowed to. Scart does not pass on any part of a movie, but you are responsible for what you download.
@@ -167,5 +170,6 @@ To save a movie, press OK on a torrent in the list and choose **Save to Google D
 
 - What you watch always comes first. Uploading only uses parts that are already loaded.
 - When you stop watching, saving goes on as long as Scart is running.
+- Movies that do not fit on your device work too. Scart passes them on to Google Drive piece by piece.
 - If the connection drops, saving continues at the same place the next time you play the movie. Google keeps an unfinished upload for a week.
 - Of a torrent with several videos, Scart saves the ones you play.

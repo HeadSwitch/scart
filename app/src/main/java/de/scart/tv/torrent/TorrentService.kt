@@ -60,7 +60,7 @@ class TorrentService : Service() {
             return try {
                 certificates()
                 System.setProperty("libtorrent4j.jni.path", library)
-                core = TorrentCore()
+                core = TorrentCore(free = Hole::free)
                 ""
             } catch (e: LinkageError) {
                 "part"
@@ -73,14 +73,16 @@ class TorrentService : Service() {
             return true
         }
 
-        override fun open(torrent: String, path: String, size: Long, folder: String): String =
-            running().open(File(torrent).readBytes(), TorrentFile(path, size), File(folder)).path
+        override fun open(torrent: String, path: String, size: Long, folder: String, budget: Long): String =
+            running().open(File(torrent).readBytes(), TorrentFile(path, size), File(folder), budget).path
 
         override fun ready(at: Long, wait: Int) = running().ready(at, wait.toLong())
 
         override fun have(at: Long) = running().have(at)
 
-        override fun status() = running().status().run { longArrayOf(peers.toLong(), rate.toLong(), done, uploaded, if (checking) 1 else 0) }
+        override fun leave() = running().leave()
+
+        override fun status() = running().status().pack()
 
         override fun quit() = die()
     }

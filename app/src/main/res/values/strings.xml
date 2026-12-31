@@ -580,12 +580,9 @@
     <string name="torrent_link_failed">There is no file at this address.</string>
     <string name="torrent_silent">Nobody who has this torrent is answering. Please try again later.</string>
     <string name="torrent_nobody">Nobody is offering this movie right now. Please try again later.</string>
-    <string name="torrent_space">There is not enough free space. The movie needs %1$s, but only %2$s can be used.</string>
+    <string name="torrent_space">This movie takes %1$s and does not fit on your device. To play it in pieces, Scart needs %2$s of free space, but only %3$s can be used.</string>
     <string name="torrent_stopped">The VPN connection was lost, so loading has stopped.</string>
     <string name="torrent_failed">This torrent cannot be played.</string>
-    <string name="torrent_wait">Looking for others who have this movie</string>
-    <string name="torrent_checking">Checking what is already here</string>
-    <string name="torrent_status">Connections: %1$d\u0020\u0020·\u0020\u0020%2$s per second</string>
     <string name="drive_text">Scart can keep movies from your torrents in your Google Drive while you watch them. After that you play them from there.</string>
     <string name="drive_privacy">Google only lets Scart see files that Scart put there itself. The rest of your Drive stays out of reach.</string>
     <string name="drive_setup">Set up from your phone</string>
@@ -628,4 +625,17 @@
     <string name="torrent_saving_waiting">Will be saved to Google Drive when you play it</string>
     <string name="torrent_saving">Saving to Google Drive, %1$d %%</string>
     <string name="torrent_saved">In Google Drive</string>
+    <string name="server_blocked">%1$s cannot be reached because the kill switch is on. It only lets Scart use the VPN, and your server is on your home network. Turn the kill switch off under VPN, or use an address that also works away from home.</string>
+    <string name="home_blocked">This is on your home network, and the kill switch only lets Scart use the VPN. Turn it off under VPN to play from there.</string>
+    <string name="live_searching">Looking for connections</string>
+    <string name="live_checking">Checking what is already here</string>
+    <string name="live_loading">Loading</string>
+    <string name="live_enough">Enough loaded ahead</string>
+    <string name="live_rate">%1$s/s</string>
+    <string name="live_peers">Seeders: %1$d\u0020\u0020·\u0020\u0020Connections: %2$d</string>
+    <string name="live_ahead">Ahead: %1$s</string>
+    <string name="live_minutes">%1$d min</string>
+    <string name="live_drive">Google Drive: %1$d %%</string>
+    <string name="live_drive_done">Saved to Google Drive</string>
+    <string name="live_drive_waiting">Google Drive: waiting</string>
 </resources>

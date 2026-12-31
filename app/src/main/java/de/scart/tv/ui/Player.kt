@@ -75,6 +75,7 @@ import de.scart.tv.data.Title
 import de.scart.tv.data.Voice
 import de.scart.tv.data.Watching
 import de.scart.tv.net.NoVpnException
+import de.scart.tv.net.isHomeBlocked
 import de.scart.tv.net.isNoVpn
 import de.scart.tv.torrent.TorrentException
 import de.scart.tv.torrent.Torrents
@@ -436,7 +437,7 @@ class Playback(val player: Player, private val library: Library, private val sco
 
     private fun Throwable.source() = generateSequence(this) { it.cause }.take(8).firstNotNullOfOrNull { it as? SourceException }
 
-    private fun message(e: PlaybackException) = e.torrent()?.message ?: e.source()?.message ?: if (e.isNoVpn()) tr(R.string.no_vpn) else when (e.errorCode) {
+    private fun message(e: PlaybackException) = e.torrent()?.message ?: e.source()?.message ?: if (e.isNoVpn()) tr(R.string.no_vpn) else if (e.isHomeBlocked()) tr(R.string.home_blocked) else when (e.errorCode) {
         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> tr(if (live) R.string.player_blocked_channel else R.string.player_blocked_title)
         in 2000..2999 -> tr(R.string.player_lost)
         in 4000..4999 -> tr(R.string.player_format)
@@ -597,18 +598,17 @@ fun PlayerScreen(app: Ui, screen: Screen.Play) {
             { c -> (LayoutInflater.from(c).inflate(R.layout.player, null) as PlayerView).apply { player = pb.player } },
             Modifier.fillMaxSize(), onRelease = { it.player = null },
         )
-        if (pb.loading && pb.error == null) Column(Modifier.align(Alignment.Center), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-            Txt(tr(R.string.loading), size = 16.sp, color = Paper)
-            app.library.torrents?.status?.collectAsState()?.value?.let { s ->
-                Txt(
-                    if (s.checking) tr(R.string.torrent_checking) else if (s.peers == 0) tr(R.string.torrent_wait)
-                    else tr(R.string.torrent_status, s.peers, Torrents.rate(s.rate)),
-                    size = 14.sp, color = Dim,
-                )
-            }
-        }
+        if (pb.loading && pb.error == null) Txt(tr(R.string.loading), Modifier.align(Alignment.Center), size = 16.sp, color = Paper)
         AnimatedVisibility(controls && pb.error == null, enter = fadeIn(), exit = fadeOut()) {
             Controls(app.library, pb, bar, onButtons = { buttons = it }, onPanel = { panel = it })
+        }
+        // Steht mit den Tasten da und immer, solange das Bild wartet.
+        val live = app.library.torrents?.live?.collectAsState()?.value
+        AnimatedVisibility(live != null && pb.error == null && (controls || pb.loading) && panel == null, Modifier.align(Alignment.TopEnd), enter = fadeIn(), exit = fadeOut()) {
+            // Beim Ausblenden ist der letzte Stand noch zu sehen.
+            var last by remember { mutableStateOf(live) }
+            if (live != null) last = live
+            last?.let { TorrentPanel(it, pb.position, pb.duration, Modifier.padding(48.dp, 32.dp)) }
         }
         panel?.let { p ->
             Box(Modifier.align(Alignment.CenterEnd)) {

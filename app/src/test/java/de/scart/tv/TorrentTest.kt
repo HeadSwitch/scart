@@ -77,11 +77,13 @@ class MetainfoTest {
 
 /** Der Torrent-Teil, hier im selben Prozess statt als Dienst. */
 class LocalEngine(swarm: Swarm, private val peers: () -> Unit = {}) : TorrentEngine {
-    val core = TorrentCore(swarm::local)
+    val core = TorrentCore(swarm::local, Swarm::punch)
+    var budget = -1L
     var gone = false
     private fun check() { if (gone) throw TorrentException(msg(R.string.torrent_failed)) }
     override fun metadata(magnet: String, seconds: Int, into: File): Boolean = core.metadata(magnet, seconds, into.parentFile!!)?.let { into.writeBytes(it) } != null
-    override fun open(torrent: File, file: TorrentFile, folder: File) = core.open(torrent.readBytes(), file, folder).also { peers() }
+    override fun open(torrent: File, file: TorrentFile, folder: File, budget: Long) = core.open(torrent.readBytes(), file, folder, budget).also { this.budget = budget; peers() }
+    override fun leave() = core.leave()
     override fun ready(at: Long, wait: Int): Long { check(); return core.ready(at, wait.toLong()) }
     /** Weiter ist fuer das Speichern noch nichts da. */
     @Volatile var most = Long.MAX_VALUE
@@ -248,7 +250,7 @@ class TorrentTest {
         val url = runBlocking { torrents.entries().single().url.toString() }
         fake.startTorrents = { LocalEngine(swarm) }
         fake.free = 305_000_000
-        assertEquals("Es ist zu wenig Platz frei. Der Film braucht 9 MB, nutzbar sind aber nur 5 MB.", fails { torrents.open(url) })
+        assertEquals("Der Film ist 9 MB groß und passt nicht auf dein Gerät. Um ihn stückweise zu spielen, braucht Scart 50 MB freien Platz, nutzbar sind aber nur 5 MB.", fails { torrents.open(url) })
         fake.free = 400_000_000
         val stream = torrents.open(url)
         assertEquals("niemand verteilt ihn", text(R.string.torrent_nobody), fails { stream.await(0) })

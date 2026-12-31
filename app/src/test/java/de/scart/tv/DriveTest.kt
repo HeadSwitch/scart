@@ -17,8 +17,10 @@ import de.scart.tv.data.ServerAccount
 import de.scart.tv.data.ServerKind
 import de.scart.tv.data.SourceException
 import de.scart.tv.data.Storage
+import de.scart.tv.data.TORRENT_MOVIE
 import de.scart.tv.data.TorrentAccount
 import de.scart.tv.torrent.TorrentDataSource
+import de.scart.tv.torrent.TorrentStatus
 import de.scart.tv.torrent.Torrents.Saving
 import de.scart.tv.ui.Screen
 import java.io.ByteArrayOutputStream
@@ -322,6 +324,64 @@ class DriveTest {
     }
 }
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30], application = TestApp::class)
+class BigMovieTest {
+    /** Player und Google Drive wandern gemeinsam durch einen Film, fuer den das Geraet nie genug Platz haette. */
+    @Test fun grosserFilmDirektNachDrive(): Unit = Swarm(150_000_777).use { swarm -> FakeGoogle().use { google -> Fake().use { fake ->
+        val torrents = fake.library.torrents!!
+        fake.library.drive.googleSite = google.site
+        runBlocking {
+            torrents.part.load {}
+            fake.library.torrent.connect(TorrentAccount)
+            fake.guard.setRoute(CountingRoute())
+            fake.library.drive.connect(google.account)
+            torrents.add("", swarm.torrent())
+        }
+        val seeder = swarm.seeder(swarm.torrent())
+        val engines = ArrayList<LocalEngine>()
+        fake.startTorrents = {
+            lateinit var e: LocalEngine
+            e = LocalEngine(swarm) { e.core.handleForTest!!.swig().connect_peer(swarm.peer(seeder)) }
+            e.also { engines += it }
+        }
+        val entry = torrents.list.value.single()
+        runBlocking { torrents.setSaving(entry, true) }
+        val url = runBlocking { torrents.entries().single().url.toString() }
+        fake.free = 300_000_000 + 60_000_000
+        fake.holes = false
+        assertThrows("ohne Loecher geht es nicht", de.scart.tv.torrent.TorrentException::class.java) { torrents.open(url) }
+        fake.holes = true
+        val temp = fake.context.cacheDir.resolve("torrent")
+        var most = 0L
+        fun used() {
+            val f = temp.walk().find { it.extension == "mp4" } ?: return
+            if (Swarm.linux) most = maxOf(most, Runtime.getRuntime().exec(arrayOf("stat", "-c", "%b", f.path)).inputStream.bufferedReader().readText().trim().toLong() * 512)
+        }
+        torrents.keep(url)
+        val source = TorrentDataSource(torrents)
+        source.open(DataSpec(Uri.parse(url), 0, C.LENGTH_UNSET.toLong()))
+        val buffer = ByteArray(1024 * 1024)
+        var at = 0
+        while (at < 110_000_000) {
+            val n = source.read(buffer, 0, buffer.size)
+            assertTrue("bei $at", n > 0 && java.util.Arrays.equals(buffer, 0, n, swarm.film, at, at + n))
+            at += n
+            if (at / 20_000_000 != (at - n) / 20_000_000) used()
+        }
+        source.close()
+        assertEquals("nur ein Fenster", 60_000_000L, engines.single().budget)
+        // Vor dem Ende aufgehoert: Gespeichert wird trotzdem alles.
+        torrents.keep(null)
+        for (i in 0 until 1200) if (torrents.saving.value[entry.hash] !is Saving.Done) { Thread.sleep(100); if (i % 20 == 0) used() }
+        assertEquals(Saving.Done, torrents.saving.value[entry.hash])
+        assertArrayEquals(swarm.film, google.stored.last().content.toByteArray())
+        assertTrue("belegt hoechstens $most", !Swarm.linux || most in 1..63_000_000)
+        for (i in 0 until 100) if (temp.exists()) Thread.sleep(50)
+        assertFalse(temp.exists())
+    } } }
+}
+
 class DriveScreenTest : UiBase() {
     private val google = FakeGoogle()
     private fun shown(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
@@ -377,6 +437,51 @@ class DriveScreenTest : UiBase() {
         until("Auswahl") { shown("Nicht in Google Drive speichern") }
         press(DOWN, OK)
         until("weg") { torrents.list.value.size == 1 && focused == "Vom Handy hinzufügen" }
+    }
+
+    /** Ein Torrent, der gerade laeuft, ohne dass wirklich etwas laedt. */
+    private class Shown : de.scart.tv.torrent.TorrentEngine {
+        var n = 0
+        var now = TorrentStatus(0, 0, 0, 0)
+        override fun metadata(magnet: String, seconds: Int, into: File) = false
+        override fun open(torrent: File, file: de.scart.tv.torrent.TorrentFile, folder: File, budget: Long) = File(folder, "x")
+        override fun ready(at: Long, wait: Int) = 0L
+        override fun have(at: Long) = 0L
+        override fun leave() = Unit
+        override fun status() = TorrentStatus.unpack(now.copy(rate = if (now.rate == 0) 0 else now.rate + (kotlin.math.sin(n++ / 2.0) * 1_500_000).toInt()).pack())
+        override fun close() = Unit
+    }
+
+    @Test fun anzeigeWaehrendDesFilms() {
+        val lib = fake.library
+        val torrents = lib.torrents!!
+        val engine = Shown()
+        fake.startTorrents = { engine }
+        lib.drive.googleSite = google.site
+        runBlocking {
+            fake.connected()
+            torrents.part.load {}
+            fake.guard.setRoute(CountingRoute())
+            lib.torrent.connect(TorrentAccount)
+            torrents.add("", fakeTorrent("Metropolis (1927)", "Metropolis (1927).mp4" to 20_000_000_000L))
+            lib.torrent.reload()
+            withTimeout(10_000) { while (lib.dao.newest(TORRENT_MOVIE, 9, 0).isEmpty()) delay(20) }
+        }
+        val film = runBlocking { lib.dao.newest(TORRENT_MOVIE, 9, 0).single() }
+        show()
+        rule.runOnUiThread { app.open(Screen.Play(film.key, null, true)) }
+        until("spielt") { player.opened.lastOrNull()?.startsWith("https://torrent.invalid/") == true }
+        assertFalse("vorher ist nichts zu sehen", shown("Seeder"))
+        kotlin.concurrent.thread { torrents.open(player.opened.last()) }.join()
+        press(UP)
+        until("sucht") { shown("Suche Verbindungen") && shown("Seeder: 0  ·  Verbindungen: 0") }
+        engine.now = TorrentStatus(31, 5_200_000, 4_000_000_000, 0, false, 14, 1_900_000_000, false, List(TorrentStatus.CELLS) { it in 30..52 || it == 119 })
+        rule.runOnUiThread { player.move(620_000) }
+        until("laedt") { press(UP); shown("Seeder: 14  ·  Verbindungen: 31") && shown("Im Voraus: 3 Min.") && (torrents.live.value?.rates?.size ?: 0) > 8 }
+        shot("99-anzeige")
+        until("geht mit den Tasten weg") { !shown("Seeder") }
+        press(BACK)
+        until("und mit dem Film") { torrents.live.value == null }
     }
 
     @Test fun allesPasstInsMenue() {

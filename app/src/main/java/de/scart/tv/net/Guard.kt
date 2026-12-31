@@ -1,11 +1,15 @@
 package de.scart.tv.net
 
 import de.scart.tv.R
+import de.scart.tv.data.ServerAccount
 import de.scart.tv.tr
 import java.io.IOException
 import java.net.InetAddress
 import java.net.Proxy
 import java.net.Socket
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.Collections
 import java.util.WeakHashMap
 import javax.net.SocketFactory
@@ -17,6 +21,16 @@ import okhttp3.OkHttpClient
 class NoVpnException : IOException() {
     override val message get() = tr(R.string.no_vpn)
 }
+
+/**
+ * Etwas im Heimnetz war nicht zu erreichen, waehrend der Kill-Switch nur das VPN durchlaesst. Das ist fast immer der Grund, und wer ihn nicht
+ * kennt, sucht den Fehler beim Server.
+ */
+class HomeBlockedException(cause: IOException) : IOException(cause) {
+    override val message get() = tr(R.string.home_blocked)
+}
+
+fun Throwable.isHomeBlocked(): Boolean = generateSequence(this) { it.cause }.take(8).any { it is HomeBlockedException }
 
 fun Throwable.isNoVpn(): Boolean = generateSequence(this) { it.cause }.take(8).any { it is NoVpnException }
 
@@ -87,6 +101,15 @@ class Guard(required: Boolean) {
         .dns(object : Dns {
             override fun lookup(hostname: String) = this@Guard.lookup(hostname)
         })
+        // Aendert nichts daran, was hinausgeht, sondern sagt nur dazu, woran es liegt.
+        .addInterceptor { chain ->
+            try {
+                chain.proceed(chain.request())
+            } catch (e: IOException) {
+                val unreached = e is SocketException || e is SocketTimeoutException || e is UnknownHostException
+                throw if (unreached && state.value.required && ServerAccount.atHome(chain.request().url.host)) HomeBlockedException(e) else e
+            }
+        }
         // Einen SOCKS-Proxy des Systems wuerde OkHttp an der SocketFactory vorbei verbinden.
         .proxy(Proxy.NO_PROXY)
 

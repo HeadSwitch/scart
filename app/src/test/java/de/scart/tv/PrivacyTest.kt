@@ -68,7 +68,7 @@ class PrivacyTest {
         assertEquals(setOf("TorrentCore.kt", "TorrentService.kt"), uses)
         val service = File("src/main/java/de/scart/tv/torrent/TorrentService.kt").readText()
         val bind = service.indexOf("bindProcessToNetwork(network)")
-        assertTrue(bind > 0 && bind < service.indexOf("libtorrent4j.jni.path") && bind < service.indexOf("TorrentCore()"))
+        assertTrue(bind > 0 && bind < service.indexOf("libtorrent4j.jni.path") && bind < service.indexOf("core = TorrentCore("))
         assertFalse("nie wieder loesen", "bindProcessToNetwork(null)" in service)
         val info = context.packageManager.getServiceInfo(ComponentName(context, "de.scart.tv.torrent.TorrentService"), 0)
         assertTrue("eigener Prozess", info.processName.endsWith(":torrent"))

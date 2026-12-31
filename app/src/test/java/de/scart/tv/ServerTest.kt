@@ -15,9 +15,11 @@ import de.scart.tv.data.SourceException
 import de.scart.tv.data.Storage
 import de.scart.tv.data.SyncState
 import de.scart.tv.data.Watching
+import de.scart.tv.net.Route
 import de.scart.tv.ui.Screen
 import java.time.Instant
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -356,6 +358,46 @@ class ServerTest {
         everything()
         assertTrue("wieder da", media.seen.size > 3)
         assertTrue("ueber das VPN", route.sockets.get() > 0)
+    }
+
+    /** Steht das VPN, der Server aber im Heimnetz, liegt es am Kill-Switch. Das soll auch dastehen, und durchlassen darf er trotzdem nichts. */
+    @Test fun killSwitchWirdAlsGrundGenannt() = each { fake, media ->
+        fun fails(block: suspend () -> Unit) = assertThrows(SourceException::class.java) { runBlocking { block() } }.message!!
+        fun blocked(name: String) = tr(R.string.server_blocked, name)
+        val name = media.kind.name
+        fake.join(media)
+        val away = object : Route {
+            val tried = AtomicInteger()
+            // Ueber ein VPN fuehrt kein Weg ins Heimnetz.
+            override fun socket() = object : java.net.Socket() {
+                override fun connect(to: java.net.SocketAddress, timeout: Int) { tried.incrementAndGet(); throw java.net.ConnectException("Netz nicht erreichbar") }
+            }
+            override fun lookup(host: String) = if (host == "localhost") listOf(java.net.InetAddress.getLoopbackAddress()) else throw java.net.UnknownHostException(host)
+        }
+        fake.guard.setRequired(true)
+        fake.guard.setRoute(away)
+        media.seen.clear()
+        val account = fake.library.server.state.value.account as ServerAccount
+        assertEquals(blocked(name), fails { MediaServer(fake.http, account).check() })
+        assertEquals("auch beim Aktualisieren", blocked(name), fake.library.server.run {
+            reload()
+            withTimeout(20_000) { (sync.first { it is SyncState.Failed } as SyncState.Failed).message }
+        })
+        assertEquals("ein Name im Heimnetz", blocked(name), fails { MediaServer(fake.http, account.copy(base = "http://nas.fritz.box:8096/".toHttpUrl())).check() })
+        assertTrue("nur ueber den Weg des VPN versucht", away.tried.get() > 0)
+        assertEquals("nichts kommt am Kill-Switch vorbei", emptyList<String>(), media.seen.toList())
+        assertEquals("ein Server im Internet ist wirklich nicht erreichbar", tr(R.string.server_down, name), fails { MediaServer(fake.http, account.copy(base = "http://film.example.com/".toHttpUrl())).check() })
+        for ((language, words) in listOf("de" to "Kill-Switch", "en" to "kill switch")) {
+            Language.use(fake.context, language)
+            assertTrue(fails { MediaServer(fake.http, account).check() }.let { it.startsWith(name) && words in it })
+        }
+        Language.use(fake.context, "de")
+        // Ohne VPN bleibt es bei der bisherigen Meldung, ohne Kill-Switch auch.
+        fake.guard.setRoute(null)
+        assertEquals(tr(R.string.no_vpn), fails { MediaServer(fake.http, account).check() })
+        fake.guard.setRequired(false)
+        assertEquals(tr(R.string.server_down, name), fails { MediaServer(fake.http, account.copy(base = "http://127.0.0.1:9/".toHttpUrl())).check() })
+        MediaServer(fake.http, account).check()
     }
 
     @Test fun adressenWieManSieTippt() {

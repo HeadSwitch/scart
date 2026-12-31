@@ -23,10 +23,13 @@ class TorrentException(val text: Msg, cause: Throwable? = null) : IOException(nu
 /** Der laufende Torrent-Teil. Getrennt, damit Tests ohne Android-Dienst auskommen. Alles hier wartet, also nie im Hauptthread. */
 interface TorrentEngine : Closeable {
     fun metadata(magnet: String, seconds: Int, into: File): Boolean
-    fun open(torrent: File, file: TorrentFile, folder: File): File
+    /** Mit [budget] liegen nie mehr als so viele Bytes auf dem Geraet, 0 heisst der ganze Film. */
+    fun open(torrent: File, file: TorrentFile, folder: File, budget: Long): File
     fun ready(at: Long, wait: Int): Long
-    /** Wie [ready], aber ohne zu warten und ohne die Reihenfolge zu aendern. */
+    /** Wie [ready], aber fuer das Speichern und ohne zu warten. -1, wenn es damit vorbei ist. */
     fun have(at: Long): Long
+    /** Es schaut niemand mehr zu. */
+    fun leave()
     fun status(): TorrentStatus
 }
 
@@ -77,13 +80,15 @@ class ServiceEngine(private val context: Context, library: File) : TorrentEngine
 
     override fun metadata(magnet: String, seconds: Int, into: File) = ask { metadata(magnet, seconds, into.path) }
 
-    override fun open(torrent: File, file: TorrentFile, folder: File) = File(ask { open(torrent.path, file.path, file.size, folder.path) })
+    override fun open(torrent: File, file: TorrentFile, folder: File, budget: Long) = File(ask { open(torrent.path, file.path, file.size, folder.path, budget) })
 
     override fun ready(at: Long, wait: Int) = ask { ready(at, wait) }
 
     override fun have(at: Long) = ask { have(at) }
 
-    override fun status() = ask { status() }.let { TorrentStatus(it[0].toInt(), it[1].toInt(), it[2], it[3], it[4] == 1L) }
+    override fun leave() = ask { leave() }
+
+    override fun status() = TorrentStatus.unpack(ask { status() })
 
     override fun close() {
         // Kommt nie zurueck, weil es den anderen Prozess dann nicht mehr gibt.

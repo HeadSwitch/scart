@@ -580,12 +580,9 @@
     <string name="torrent_link_failed">Unter dieser Adresse gibt es keine Datei.</string>
     <string name="torrent_silent">Niemand, der diesen Torrent hat, antwortet. Bitte versuche es später noch einmal.</string>
     <string name="torrent_nobody">Gerade bietet niemand diesen Film an. Bitte versuche es später noch einmal.</string>
-    <string name="torrent_space">Es ist zu wenig Platz frei. Der Film braucht %1$s, nutzbar sind aber nur %2$s.</string>
+    <string name="torrent_space">Der Film ist %1$s groß und passt nicht auf dein Gerät. Um ihn stückweise zu spielen, braucht Scart %2$s freien Platz, nutzbar sind aber nur %3$s.</string>
     <string name="torrent_stopped">Die Verbindung zum VPN ist weg, deshalb lädt nichts mehr.</string>
     <string name="torrent_failed">Dieser Torrent lässt sich nicht abspielen.</string>
-    <string name="torrent_wait">Suche andere, die diesen Film haben</string>
-    <string name="torrent_checking">Prüfe, was schon da ist</string>
-    <string name="torrent_status">Verbindungen: %1$d\u0020\u0020·\u0020\u0020%2$s pro Sekunde</string>
     <string name="drive_text">Scart kann Filme aus deinen Torrents beim Schauen in dein Google Drive legen. Danach spielst du sie von dort ab.</string>
     <string name="drive_privacy">Google zeigt Scart nur Dateien, die Scart selbst dort abgelegt hat. An den Rest deines Drive kommt es nicht heran.</string>
     <string name="drive_setup">Vom Handy einrichten</string>
@@ -628,4 +625,17 @@
     <string name="torrent_saving_waiting">Kommt beim Abspielen in Google Drive</string>
     <string name="torrent_saving">Wird in Google Drive gespeichert, %1$d %%</string>
     <string name="torrent_saved">In Google Drive</string>
+    <string name="server_blocked">%1$s ist nicht erreichbar, weil der Kill-Switch an ist. Er lässt Scart nur über das VPN ins Netz, dein Server steht aber im Heimnetz. Schalte ihn unter VPN aus oder nutze eine Adresse, die auch von unterwegs geht.</string>
+    <string name="home_blocked">Das liegt in deinem Heimnetz, und der Kill-Switch lässt Scart nur über das VPN ins Netz. Schalte ihn unter VPN aus, um von dort zu spielen.</string>
+    <string name="live_searching">Suche Verbindungen</string>
+    <string name="live_checking">Prüfe, was schon da ist</string>
+    <string name="live_loading">Lädt</string>
+    <string name="live_enough">Genug im Voraus geladen</string>
+    <string name="live_rate">%1$s/s</string>
+    <string name="live_peers">Seeder: %1$d\u0020\u0020·\u0020\u0020Verbindungen: %2$d</string>
+    <string name="live_ahead">Im Voraus: %1$s</string>
+    <string name="live_minutes">%1$d Min.</string>
+    <string name="live_drive">Google Drive: %1$d %%</string>
+    <string name="live_drive_done">In Google Drive gespeichert</string>
+    <string name="live_drive_waiting">Google Drive: wartet</string>
 </resources>

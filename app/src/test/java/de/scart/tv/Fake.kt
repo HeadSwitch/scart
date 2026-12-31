@@ -186,9 +186,10 @@ class Fake(
     /** So oft ist der Zusatz erst einmal nicht zu bekommen. */
     @Volatile var partBusy = 0
     @Volatile var free = 100_000_000_000L
+    @Volatile var holes = true
     val library = Library(
         context, db, http, Prefs(context, FlipCrypto), scope, { Tmdb(http, it, server.url("/tmdb/3/"), "$base/tmdbimg/") }, { time += 10; time }, "$base/ip", davAuth, watch, { InetAddress.getByName("127.0.0.1") },
-        Torrents(context.noBackupFilesDir.resolve("torrents"), context.cacheDir.resolve("torrent"), http, guard, scope, TorrentPart(context.noBackupFilesDir.resolve("part"), http, part, listOf(10, 10)), { startTorrents(it) }, 3_000, { free }),
+        Torrents(context.noBackupFilesDir.resolve("torrents"), context.cacheDir.resolve("torrent"), http, guard, scope, TorrentPart(context.noBackupFilesDir.resolve("part"), http, part, listOf(10, 10)), { startTorrents(it) }, 3_000, { free }, { holes }, 50_000_000),
     )
     init { library.prefs.autoUpdate = autoUpdate }
     var vpnApps = listOf(VpnApp("vpn.beispiel", "Beispiel VPN", Intent("beispiel")))

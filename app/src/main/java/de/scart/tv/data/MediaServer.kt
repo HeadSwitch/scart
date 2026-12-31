@@ -2,6 +2,7 @@ package de.scart.tv.data
 
 import de.scart.tv.R
 import de.scart.tv.msg
+import de.scart.tv.net.HomeBlockedException
 import de.scart.tv.net.NoVpnException
 import java.io.IOException
 import java.security.MessageDigest
@@ -295,6 +296,8 @@ class MediaServer(private val http: OkHttpClient, val account: ServerAccount) {
                 throw e
             } catch (e: NoVpnException) {
                 throw SourceException(msg(R.string.no_vpn), e)
+            } catch (e: HomeBlockedException) {
+                throw SourceException(msg(R.string.server_blocked, name), e)
             } catch (e: javax.net.ssl.SSLException) {
                 throw SourceException(msg(R.string.server_no_https, name), e)
             } catch (e: IOException) {
@@ -349,13 +352,15 @@ class PlexLogin(private val http: OkHttpClient, private val device: String, priv
     /** Nimmt die erste Adresse, unter der wirklich dieser Server antwortet. */
     suspend fun reach(server: PlexServer, login: String): ServerAccount {
         val quick = http.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
+        var blocked = false
         for (at in server.places) try {
             val id = MediaServer.plain(quick, at.newBuilder().addPathSegment("identity").build()).optJSONObject("MediaContainer")?.text("machineIdentifier")
             if (id == server.id) return ServerAccount(ServerKind.Plex, at, server.token, "", server.id, device, login)
         } catch (e: SourceException) {
             if (e.cause is NoVpnException) throw e
+            blocked = blocked || e.cause is HomeBlockedException
         }
-        throw SourceException(msg(R.string.server_down, server.name))
+        throw SourceException(msg(if (blocked) R.string.server_blocked else R.string.server_down, server.name))
     }
 
     private fun at(path: String, vararg query: Pair<String, String>) = site.newBuilder().addPathSegments(path)

@@ -45,6 +45,10 @@ class Torrents(
     /** So lange darf sich nichts tun, bis Scart aufgibt. */
     private val patience: Long = 90_000,
     private val free: () -> Long = { temp.usableSpace },
+    /** Kann das Geraet Platz mitten in einer Datei freigeben? */
+    private val holes: () -> Boolean = { Hole.works(temp) },
+    /** So viel muss fuer einen Film frei sein, der nicht ganz passt. */
+    private val least: Long = 1_000_000_000,
 ) {
     class Entry(val hash: String, val name: String, val videos: List<TorrentFile>, internal val file: File) {
         val size get() = videos.sumOf { it.size }
@@ -67,6 +71,12 @@ class Torrents(
     private val _saving = MutableStateFlow<Map<String, Saving>>(emptyMap())
     /** Je Torrent, nur fuer die, die in Google Drive sollen. */
     val saving: StateFlow<Map<String, Saving>> = _saving
+    /** Alles fuer die Anzeige im Player, einmal je Sekunde. [rates] ist das Tempo der letzten Minute, [size] die Groesse des Films. */
+    class Live(val status: TorrentStatus, val rates: List<Int>, val size: Long, val saving: Saving?)
+
+    private val _live = MutableStateFlow<Live?>(null)
+    /** Nur, solange ein Torrent laeuft. */
+    val live: StateFlow<Live?> = _live
     private val _status = MutableStateFlow<TorrentStatus?>(null)
     /** Nur, solange der Player auf Daten wartet. */
     val status: StateFlow<TorrentStatus?> = _status
@@ -159,12 +169,15 @@ class Torrents(
         val size get() = what.size
         /** Speichert den Film nebenbei in Google Drive. */
         var saver: Job? = null
+        var watcher: Job? = null
     }
 
     private val lock = Any()
     @Volatile private var running: Running? = null
     /** Zu welchem Film die Dateien in [temp] gehoeren. Bricht das VPN kurz weg, geht es damit weiter. */
     private var kept: String? = null
+    /** Ist er zu gross und liegt nur stueckweise dort? */
+    private var pieces = false
     @Volatile private var wanted: String? = null
 
     private fun launch(): TorrentEngine {
@@ -175,6 +188,8 @@ class Torrents(
 
     private fun stop() {
         running?.saver?.cancel()
+        running?.watcher?.cancel()
+        _live.value = null
         running?.engine?.close()
         running = null
         _status.value = null
@@ -187,7 +202,7 @@ class Torrents(
             synchronized(lock) {
                 val r = running
                 // Nach dem Schauen darf das Speichern noch zu Ende gehen. Ein anderer Torrent hat Vorrang.
-                if (r != null && r.url != wanted && !(wanted == null && r.saver?.isActive == true)) stop()
+                if (r != null && r.url != wanted) if (wanted == null && r.saver?.isActive == true) runCatching { r.engine.leave() } else stop()
                 tidy()
             }
         }
@@ -271,6 +286,7 @@ class Torrents(
                 show(end)
                 synchronized(lock) {
                     r.saver = null
+                    if (running === r) runCatching { r.engine.have(-1) }
                     if (running === r && (broken || wanted != r.url)) stop()
                     tidy()
                 }
@@ -319,21 +335,43 @@ class Torrents(
         val meta = File(folder, "$hash.torrent")
         val file = Metainfo.read(if (meta.exists()) meta.readBytes() else ByteArray(0))?.videos?.find { it.path == parts.drop(1).joinToString("/") }
             ?: throw TorrentException(msg(R.string.torrent_failed))
-        if (kept != url) temp.deleteRecursively()
+        // Ein Film mit Loechern laesst sich nicht wieder aufnehmen: Der neue Durchlauf weiss nicht, was davon noch da ist.
+        if (kept != url || pieces) temp.deleteRecursively()
         temp.mkdirs()
         // Schon Geladenes zaehlt nicht doppelt. Belegt ist nur, was wirklich geschrieben wurde.
-        val room = free() - RESERVE + if (kept == url) file.size else 0
-        if (room < file.size) throw TorrentException(msg(R.string.torrent_space, bytes(file.size), bytes((free() - RESERVE).coerceAtLeast(0))))
+        val room = free() - RESERVE + if (kept == url && !pieces) file.size else 0
+        // Passt er nicht ganz, wandert ein Fenster durch den Film. Das braucht auch etwas Platz.
+        pieces = room < file.size
+        if (pieces && (room < least || !holes())) throw TorrentException(msg(R.string.torrent_space, bytes(file.size), bytes(least), bytes(room.coerceAtLeast(0))))
         kept = url
         val engine = launch()
         return try {
-            Running(url, hash, engine, engine.open(meta, file, temp), file).also {
+            Running(url, hash, engine, engine.open(meta, file, temp, if (pieces) minOf(room, MOST) else 0), file).also {
                 running = it
                 save(it)
+                observe(it)
             }
         } catch (e: IOException) {
             engine.close()
             throw e
+        }
+    }
+
+    private fun observe(r: Running) {
+        r.watcher = scope.launch(Dispatchers.IO) {
+            val rates = ArrayDeque<Int>()
+            while (running === r) {
+                val s = try {
+                    r.engine.status()
+                } catch (e: IOException) {
+                    break
+                }
+                rates += s.rate
+                if (rates.size > MINUTE) rates.removeFirst()
+                // Unter dem Schloss: stop() soll nicht gleich danach von einem alten Stand ueberschrieben werden.
+                synchronized(lock) { if (running === r) _live.value = Live(s, rates.toList(), r.size, _saving.value[r.hash]) }
+                delay(1000)
+            }
         }
     }
 
@@ -376,6 +414,10 @@ class Torrents(
     companion object {
         /** Bleibt frei, damit das Geraet nicht ins Stocken geraet. */
         const val RESERVE = 300_000_000L
+        /** So viele Messungen zeigt die Kurve. */
+        const val MINUTE = 60
+        /** Mehr nimmt sich ein solcher Film nicht. */
+        private const val MOST = 6_000_000_000L
 
         fun handles(url: String) = url.startsWith(TorrentAccount.base.toString())
 
@@ -386,7 +428,7 @@ class Torrents(
             else -> "%.0f MB".format(Language.locale, n / 1e6)
         }
 
-        /** Tempo, etwa "2,3 MB". */
-        fun rate(n: Int): String = "%.1f MB".format(Language.locale, n / 1e6)
+        /** Tempo, etwa "2,3 MB" oder "480 KB". */
+        fun rate(n: Int): String = if (n >= 1_000_000) "%.1f MB".format(Language.locale, n / 1e6) else "%.0f KB".format(Language.locale, n / 1e3)
     }
 }
